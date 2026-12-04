@@ -395,7 +395,8 @@ function renderPreviewOnly(){const r=route();if(r.page!=='tpl')return;const tpl=
   if(narrow()&&!S.pvOpen){head.append(h('button',{onclick:()=>{S.pvOpen=true;renderPreviewOnly();}},'📄 미리보기 열기'));box.append(head);return;}
   head.append(h('div',{class:'flex'},narrow()?h('button',{onclick:()=>{S.pvOpen=false;renderPreviewOnly();}},'접기'):null,h('button',{onclick:printNow},icon('i-print'),' 인쇄 / PDF')));
   box.append(head,h('div',{class:'paper-wrap'},paper(rec?rec.t:tpl,rec)));}
-function paper(t,rec){const p=h('div',{class:'paper'});const c=S.cfg,site=rec?(rec.site||c.site||''):'';
+function paper(t,rec){if(t.sections.some(x=>x.type==='check'&&x.style==='text'))return xlPaper(t,rec);
+  const p=h('div',{class:'paper'});const c=S.cfg,site=rec?(rec.site||c.site||''):'';
   if(t.code)p.append(h('div',{class:'doc-title'},h('div',{class:'no',text:t.code}),h('div',{class:'nm'},h('span',{text:t.name}),rec&&rec.status!=='done'?h('small',{text:'작성 중'}):null)));
   else p.append(h('div',{class:'doc-h',text:t.name}));
   p.append(h('table',{class:'form hd4'},h('tbody',null,
@@ -438,9 +439,61 @@ function paper(t,rec){const p=h('div',{class:'paper'});const c=S.cfg,site=rec?(r
     if(s.type==='sign'&&s.roles.length){const o=rec&&rec.sg[s.id]||{};p.append(h('div',{class:'sign'},...s.roles.map(r=>h('div',null,h('span',{text:r}),h('i',null,o[r]?pimg(o[r],r+' 서명'):null)))));}}
   for(const sh of sheets)p.append(actionSheet(sh));
   return p;}
+/* ======================= 엑셀 양식과 같은 치수로 출력 =======================
+   받은 '현장 화재·전기안전 통합점검' 엑셀의 인쇄 설정을 그대로 씀
+   · 체크리스트: A4 가로, 여백 좌우 0.236in · 위아래 0.748in, 100%, 바닥글 '페이지 N'
+     열 너비(엑셀 문자 폭 × 8px) A 8.89 · B 21.66 · C 54.78 · D 15.78 · E 29.89 → mm, 행 높이(pt) 그대로
+   · 사진대지: A4 세로, 93% 배율, 가운데 정렬, 첫 장 4칸 · 다음 장부터 5칸 (한 칸 = 26.1pt × 6줄) */
+const XW=[8.88671875,21.6640625,54.77734375,15.77734375,29.88671875].map(w=>w*8*25.4/96);   // mm
+function xlPaper(t,rec){const doc=h('div',{class:'xdoc'}),c=S.cfg,site=rec?(rec.site||c.site||''):'';
+  const L=h('div',{class:'xs land'});doc.append(L);
+  const W=(a,b)=>XW.slice(a,b+1).reduce((x,y)=>x+y,0).toFixed(2)+'mm';
+  const row=(hpt,...cells)=>h('div',{class:'xr','data-h':hpt,style:`height:${hpt}pt`},...cells),top=r=>(r.classList.add('xtop'),r);
+  const cell=(a,b,cls,text)=>h('div',{class:'xc '+(cls||''),style:`width:${W(a,b)}`},h('span',{text:text==null?'':String(text)}));
+  // 1. 제목
+  L.append(row(39.95,cell(0,4,'ttl',t.name)),row(15));
+  // 2. 머리 정보: 점검일시 | 값 | 현장명 | 값 / 점검 구분 | 값 | 점검자 | 값 (기본정보 칸은 여기에 들어감)
+  const fs=[];for(const s of t.sections)if(s.type==='fields')for(const f of s.fields)fs.push([f.label,rec?(rec.v[f.id]||''):'']);
+  const pairs=[['점검일시',rec?kd(rec.date):''],['현 장 명',site]];
+  if(fs.length){pairs.push(fs[0],['점 검 자',rec?rec.who:'']);for(const f of fs.slice(1))pairs.push(f);}else pairs.push(['점 검 자',rec?rec.who:''],['','']);
+  for(let i=0;i<pairs.length;i+=2){const a=pairs[i],b=pairs[i+1]||['',''];L.append((i?x=>x:top)(row(24.95,cell(0,0,'lab bd',a[0]),cell(1,1,'val bd',a[1]),cell(2,2,'lab bd',b[0]),cell(3,4,'val bd',b[1]))));}
+  L.append(row(15));
+  // 3. 분류마다: 남색 띠 · 머리글 · 항목 (행 사이 빈 줄 15pt)
+  const acts=[];
+  t.sections.filter(x=>x.type==='check').forEach(s=>{const no=nums(s),hd=s.heads||{};const groups=[];
+    s.items.forEach((it,i)=>{const g=groups[groups.length-1];if(!g||g.cat!==it.cat)groups.push({cat:it.cat,list:[]});groups[groups.length-1].list.push([it,i]);
+      const cc=rec&&rec.c[it.id];if(cc&&(cc.ph.length||cc.aph.length))acts.push({it,cc,bad:cc.r===s.bad,res:cc.r!=null?s.opts[cc.r]:''});});
+    groups.forEach((g,gi)=>{if(gi)L.append(row(15));
+      L.append(top(row(24.95,cell(0,4,'bar bd',`${gi+1}. ${g.cat||s.title||'점검 항목'}`))),
+        row(30,cell(0,0,'hd bd','No.'),cell(1,1,'hd bd',hd.item||'점 검 항 목'),cell(2,2,'hd bd',hd.detail||'세부 확인 내용 및 판정 기준'),cell(3,3,'hd bd',hd.result||`점검결과\n(${s.opts.join('/')})`),cell(4,4,'hd bd',hd.remark||'부적합 내용 및 조치계획')));
+      for(const [it,i] of g.list){const cc=rec&&rec.c[it.id],bad=cc&&cc.r===s.bad;
+        L.append(row(50.1,cell(0,0,'no bd',no[i]),cell(1,1,'it bd',it.text),cell(2,2,'tx bd',it.detail||''),cell(3,3,'rs bd',cc&&cc.r!=null?s.opts[cc.r]:''),cell(4,4,'tx bd',bad?cc.n:'')));}});
+    L.append(row(15));});
+  for(const s of t.sections){
+    if(s.type==='text'){L.append(top(row(24.95,cell(0,4,'bar bd',s.title||'의견'))),h('div',{class:'xr auto','data-h':50.1},h('div',{class:'xc tx bd',style:`width:${W(0,4)};min-height:50.1pt`},h('span',{text:rec?(rec.tx[s.id]||''):''}))),row(15));}
+    if(s.type==='photos'&&rec)for(const p of rec.ph[s.id]||[])acts.push({it:{text:s.title||'사진'},cc:{ph:[p.id],aph:[],n:p.cap},bad:false,res:'양호',one:true});}
+  // 엑셀처럼 쪽 나누기: 행 높이를 더해 인쇄 영역(가로 A4 210mm − 위아래 여백 0.748in×2 ≈ 487.2pt)을 넘는 행부터 다음 쪽
+  {let acc=0;for(const r of L.children){const hh=+r.dataset.h||0;if(acc&&acc+hh>487.2){r.classList.add('pbrk');acc=0;}acc+=hh;}}
+  // 4. 사진대지
+  const rows=[];
+  for(const a of acts){const cc=a.cc;
+    if(a.bad){const n=Math.max(cc.ph.length,cc.aph.length,1);for(let k=0;k<n;k++)rows.push([cc.ph[k],cc.aph[k],k?'':`▷조치 전\n- ${cc.n||a.it.text}\n\n▶조치 후\n- ${cc.an||(cc.ad?'조치 완료':'(조치 예정)')}`]);}
+    else{const txt=`▷${a.res||'확인'}\n- ${cc.n||a.it.text}`;for(let k=0;k<cc.ph.length;k+=2)rows.push([cc.ph[k],cc.ph[k+1],k?'':txt]);}}
+  if(!rec)for(let k=0;k<4;k++)rows.push([null,null,'']);
+  if(rows.length){const name=t.name.replace(/\s*(체크\s*리스트|표)\s*$/,'').trim()||t.name;
+    const pages=[rows.slice(0,4)];for(let k=4;k<rows.length;k+=5)pages.push(rows.slice(k,k+5));
+    const PW=[61.02,61.02,44.62];   // mm (엑셀 열 3개·3개·2개 × 93%)
+    pages.forEach((pg,pi)=>{const P=h('div',{class:'xs port'});const box=h('div',{class:'pbox'});P.append(box);
+      if(pi===0)box.append(h('div',{class:'pt',text:name+' 사진대지'}),h('div',{class:'pd',text:rec?`(${rec.date.slice(2,4)}. ${+rec.date.slice(5,7)}. ${+rec.date.slice(8,10)})`:'(    .    .    )'}),h('div',{style:'height:15.35pt'}));
+      box.append(h('div',{class:'pr ph'},...['지 적 사 항','조 치 후','조 치 내 용'].map((x,k)=>h('div',{class:'xpc',style:`width:${PW[k]}mm`},h('span',{text:x})))));
+      for(const r of pg)box.append(h('div',{class:'pr pb'},h('div',{class:'xpc img',style:`width:${PW[0]}mm`},r[0]?pimg(r[0]):null),h('div',{class:'xpc img',style:`width:${PW[1]}mm`},r[1]?pimg(r[1]):null),
+        h('div',{class:'xpc ptx',style:`width:${PW[2]}mm`},...String(r[2]||'').split('\n').map(l=>h('div',{class:/^\s*-/.test(l)?'hl':'',text:l||' '})))));
+      if(pi===0&&pages.length>1)box.append(h('div',{style:'height:11.86pt'}));
+      doc.append(P);});}
+  return doc;}
 /* 사진대지: [지적사항 사진 | 조치 후 사진 | 조치 내용] — 받은 통합점검 양식과 같은 모양 */
 function actionSheet({t,rec,acts}){const box=h('div',{class:'psheet'});
-  const name=t.name.replace(/\s*(체크\s*리스트|점검표|점검\s*체크리스트)\s*$/,'').trim()||t.name;
+  const name=t.name.replace(/\s*(체크\s*리스트|표)\s*$/,'').trim()||t.name;
   box.append(h('div',{class:'doc-h u',text:name+' 사진대지'}),h('div',{class:'ps-date',text:rec?`(${rec.date.slice(2,4)}. ${+rec.date.slice(5,7)}. ${+rec.date.slice(8,10)})`:'(    .    .    )'}));
   const rows=[];
   for(const a of acts){const cc=a.cc;

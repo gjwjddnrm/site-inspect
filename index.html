@@ -219,6 +219,41 @@ table.ps td.tx{white-space:pre-wrap;font-size:12px;line-height:1.55;padding:8px}
 details.det{font-size:12px;color:var(--muted)}
 details.det summary{cursor:pointer;color:var(--hint-ink)}
 details.det div{white-space:pre-wrap;margin-top:4px;line-height:1.5;background:var(--soft);border-radius:6px;padding:6px 8px}
+.xdoc{display:grid;gap:18px;justify-items:center;color-scheme:light}
+.xs{background:#fff;color:#1f2937;box-shadow:0 1px 3px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.06);font-family:"맑은 고딕","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+.xs.land{page:land;width:297mm;padding:0.748in 0.236in}
+.xs.port{page:port;width:210mm;min-height:297mm;padding:0.787in 0.315in 0.394in}
+.xr{display:flex;break-inside:avoid}
+.xr.pbrk{break-before:page;position:relative}
+.xr.pbrk::before{content:'✂ 쪽 나눔';position:absolute;left:-0.236in;right:-0.236in;top:-1px;border-top:1.5px dashed #f2592a;font-size:10px;color:#f2592a;line-height:1;padding-left:4px;transform:translateY(-100%)}
+.xc{box-sizing:border-box;height:100%;display:flex;align-items:center;overflow:hidden;padding:0 3px;font-size:9pt;line-height:1.25;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.xc.bd{border-right:0.75pt solid #000;border-bottom:0.75pt solid #000}
+.xr .xc.bd:first-child{border-left:0.75pt solid #000}
+.xr.xtop .xc.bd{border-top:0.75pt solid #000}
+.xc.ttl{justify-content:center;font-size:20pt;font-weight:700;color:#1f2937}
+.xc.lab{justify-content:center;font-size:10pt;font-weight:700;background:#f1f5f9;color:#374151;padding:0 3px;white-space:pre}
+.xc.val{justify-content:center;font-size:10pt;color:#111827;text-align:center}
+.xc.bar{background:#002060;color:#fff;font-size:11pt;font-weight:700;padding-left:5px}
+.xc.hd{justify-content:center;text-align:center;font-size:10pt;line-height:1.1;padding:0 1px;letter-spacing:-.03em;font-weight:700;background:#e2e8f0;color:#1f2937}
+.xc.no{justify-content:center;font-size:9pt;color:#1f2937}
+.xc.it{font-weight:700;color:#1f2937}
+.xc.tx{color:#1f2937}
+.xc.rs{justify-content:center;font-weight:700;color:#1f2937}
+.xr.auto .xc{height:auto;align-items:flex-start;padding:4px}
+.pbox{width:166.66mm;margin:0 auto}
+.pt{height:46.04pt;display:flex;align-items:flex-end;justify-content:center;font-size:18.6pt;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.pd{height:15.35pt;text-align:center;font-size:11.16pt;line-height:1.2}
+.pr{display:flex}
+.pr.ph{height:24.27pt}
+.pr.ph .xpc{background:#002060;color:#fff;font-size:11.16pt;font-weight:700;display:flex;align-items:center;justify-content:center}
+.pr.pb{height:145.62pt}
+.xpc{box-sizing:border-box;border-right:0.75pt solid #000;border-bottom:0.75pt solid #000;overflow:hidden}
+.pr .xpc:first-child{border-left:0.75pt solid #000}
+.pr.ph .xpc{border-top:0.75pt solid #000}
+.xpc.img img{width:100%;height:100%;object-fit:cover;display:block}
+.xpc.ptx{font-size:9.3pt;padding:0 4px}
+.xpc.ptx div{height:24.27pt;line-height:24.27pt;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.xpc.ptx div.hl{white-space:normal;height:auto;min-height:24.27pt;padding-left:.9em;text-indent:-.9em}
 .p-note{font-size:11px;color:#555c6b;margin-top:8px;text-align:right}
 
 /* 홈 */
@@ -319,9 +354,16 @@ form.dlg h3{margin:0;font-size:17px}
   .paper{box-shadow:none;min-width:0;padding:0}
   table.form tr,table.photos tr,.sign{break-inside:avoid}
   .psheet{margin-top:0;padding-top:0;border:0}
+  .xdoc{display:block}
+  .xs{box-shadow:none}
+  .xr.pbrk::before{display:none}
+  .xs.land{width:auto;padding:0}
+  .xs.port{width:auto;min-height:0;padding:0;break-before:page}
+  .xs.port:last-child{break-after:auto}
 }
 </style>
 <style id="pageSize">@page{size:A4 portrait;margin:12mm}</style>
+<style>@page land{size:A4 landscape;margin:0.748in 0.236in;@bottom-center{content:"페이지 " counter(page);font-family:"맑은 고딕","Malgun Gothic",sans-serif;font-size:11pt;vertical-align:bottom;padding-bottom:0.315in}}@page port{size:A4 portrait;margin:0.787in 0.315in 0.394in}</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -438,6 +480,6 @@ form.dlg h3{margin:0;font-size:17px}
 </form></dialog>
 
 <script src="sec.js?v=c529e30854" integrity="sha384-6sP+7TkoDcFR65NRaKwMUVAI2Zi4fb6UNOrOuQad3WXv1IVrI1eGvZuKESX7Zmfh" crossorigin="anonymous"></script>
-<script src="app.js?v=5e7017c440" integrity="sha384-T/ouSBq0XzaYcgaNf86xyhzkuR2TkfYyIjP8vvP3ePKZxST1JEGFvKQjbUUokYYM" crossorigin="anonymous"></script>
+<script src="app.js?v=8af1f64401" integrity="sha384-rs58uJxsC/kyGPugPkn1DnGuA2fRJWXez6CHQpsIDxWREdwnFPU2k/b88vfZeLAN" crossorigin="anonymous"></script>
 </body>
 </html>
