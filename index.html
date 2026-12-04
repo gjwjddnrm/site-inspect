@@ -197,6 +197,28 @@ table.photos .cap b.g{color:#1f8a5b}
 .sign div i{display:grid;place-items:center;height:56px}
 .sign div i img{max-height:50px;max-width:100px}
 .p-empty{padding:28px;text-align:center;color:#666d7b;border:1px dashed #b9bfcb;font-size:13px}
+.doc-h{text-align:center;font-size:21px;font-weight:800;margin:0 0 16px;letter-spacing:-.3px}
+.doc-h.u{text-decoration:underline;text-underline-offset:5px;margin-bottom:4px}
+table.form.hd4 th{width:13%;letter-spacing:1px}table.form.hd4 td{width:37%}
+.catbar{background:#0b1f86;color:#fff;font-weight:700;font-size:13px;padding:6px 10px;margin:14px 0 0;break-after:avoid}
+table.form.ck{table-layout:fixed;margin-bottom:6px}
+table.form.ck th{background:#e9edf7;font-size:12px;padding:5px 4px}
+table.form .pre,table.form th.pre{white-space:pre-wrap}
+table.form td.det{white-space:pre-wrap;font-size:11px;line-height:1.45}
+table.form td.b{font-weight:700;font-size:12px}
+table.form td.red{color:#c8372d;font-weight:700}
+.psheet{break-before:page;margin-top:28px;padding-top:20px;border-top:2px dashed #c9ced8}
+.ps-date{text-align:center;font-size:13px;margin-bottom:12px}
+table.ps{width:100%;border-collapse:collapse;table-layout:fixed}
+table.ps th{background:#0b1f86;color:#fff;font-size:13px;padding:6px;border:1px solid #0b1f86;letter-spacing:2px}
+table.ps td{border:1px solid var(--paper-line);vertical-align:top;padding:0}
+table.ps tr{break-inside:avoid}
+table.ps .ph{aspect-ratio:4/3;display:grid;place-items:center;background:#fff;overflow:hidden}
+table.ps .ph img{width:100%;height:100%;object-fit:cover;display:block}
+table.ps td.tx{white-space:pre-wrap;font-size:12px;line-height:1.55;padding:8px}
+details.det{font-size:12px;color:var(--muted)}
+details.det summary{cursor:pointer;color:var(--hint-ink)}
+details.det div{white-space:pre-wrap;margin-top:4px;line-height:1.5;background:var(--soft);border-radius:6px;padding:6px 8px}
 .p-note{font-size:11px;color:#555c6b;margin-top:8px;text-align:right}
 
 /* 홈 */
@@ -296,6 +318,7 @@ form.dlg h3{margin:0;font-size:17px}
   .paper-wrap:last-child{break-after:auto}
   .paper{box-shadow:none;min-width:0;padding:0}
   table.form tr,table.photos tr,.sign{break-inside:avoid}
+  .psheet{margin-top:0;padding-top:0;border:0}
 }
 </style>
 <style id="pageSize">@page{size:A4 portrait;margin:12mm}</style>
@@ -370,9 +393,9 @@ form.dlg h3{margin:0;font-size:17px}
   <h3>점검 양식 추가</h3>
   <div class="hint">기본 양식을 골라 바로 쓰거나, 빈 양식에서 칸(기본정보·점검표·사진대지·의견·서명)을 골라 만들 수 있어요. 추가한 양식은 왼쪽 메뉴에 생기고, [양식 편집] 탭에서 언제든 고칠 수 있습니다.</div>
   <div class="presets" id="presetList"></div>
-  <div class="sec-sec"><h4>양식 파일 가져오기</h4>
-    <input type="file" id="tplFile" accept=".json,application/json">
-    <div class="small">다른 현장에서 [양식 내보내기]로 만든 양식 파일(.json)입니다. 양식 칸만 들어 있고 점검 기록·사진은 들어 있지 않아요.</div>
+  <div class="sec-sec"><h4>엑셀 양식(.xlsx) · 양식 파일(.json) 가져오기</h4>
+    <input type="file" id="tplFile" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+    <div class="small"><b>엑셀 점검표</b>(No · 점검 항목 · 세부 확인 내용 · 점검결과 · 부적합 내용 칸이 있는 표)를 고르면 분류·항목·판정 기준을 읽어 양식으로 만듭니다. 사진대지 시트가 있으면 조치 전·후 사진대지 모양도 맞춰요. 엑셀은 이 기기 안에서만 읽고, 적혀 있던 점검 결과·사진은 가져오지 않습니다.<br>양식 파일(.json)은 다른 현장에서 [양식 내보내기]로 만든 파일입니다.</div>
     <p id="addMsg" style="margin:0;color:var(--bad);font-size:13px;min-height:1em"></p></div>
   <div class="fa"><button type="button" class="ghost" data-close>닫기</button></div>
 </form></dialog>
@@ -415,6 +438,6 @@ form.dlg h3{margin:0;font-size:17px}
 </form></dialog>
 
 <script src="sec.js?v=c529e30854" integrity="sha384-6sP+7TkoDcFR65NRaKwMUVAI2Zi4fb6UNOrOuQad3WXv1IVrI1eGvZuKESX7Zmfh" crossorigin="anonymous"></script>
-<script src="app.js?v=89b2aa4f83" integrity="sha384-n3/9rgsPqrgvyE4h6V4e0GmCe1+bpYhvr+SOtdmvHfR7CzsX3oNF1z2RON4uItFc" crossorigin="anonymous"></script>
+<script src="app.js?v=5e7017c440" integrity="sha384-T/ouSBq0XzaYcgaNf86xyhzkuR2TkfYyIjP8vvP3ePKZxST1JEGFvKQjbUUokYYM" crossorigin="anonymous"></script>
 </body>
 </html>
