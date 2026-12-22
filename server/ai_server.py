@@ -16,6 +16,7 @@
   AI_MODEL           기본 claude-opus-5-6
   DAILY_LIMIT        하루 분석 상한, 기본 300
   PORT               기본 8080
+  HOST               기본 127.0.0.1 (이 PC 안에서만 받음 — 터널이 https로 연결). 클라우드에서는 0.0.0.0
   ALLOW_ORIGIN       화면을 다른 주소에서 올릴 때만 (예: https://xxx.github.io)
 """
 from __future__ import annotations
@@ -332,10 +333,11 @@ def main():
     model = os.environ.get("AI_MODEL", "claude-opus-5-6")
     limits = Limits(int(os.environ.get("DAILY_LIMIT", "300")))
     port = int(os.environ.get("PORT", "8080"))
+    host = os.environ.get("HOST", "127.0.0.1")
     h = make_handler(client=client, model=model, codes=codes, limits=limits,
                      allow_origin=os.environ.get("ALLOW_ORIGIN", ""))
-    print(f"AI 중계 서버 시작: 포트 {port}, 모델 {model} (사진·결과는 저장하지 않음)")
-    ThreadingHTTPServer(("0.0.0.0", port), h).serve_forever()
+    print(f"AI 중계 서버 시작: http://{host}:{port}  모델 {model}  (사진·결과는 저장하지 않음)", flush=True)
+    ThreadingHTTPServer((host, port), h).serve_forever()
 
 
 if __name__ == "__main__":

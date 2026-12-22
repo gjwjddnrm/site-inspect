@@ -77,10 +77,33 @@ pip install -r server/requirements.txt
 ANTHROPIC_API_KEY=... TEAM_CODES=우리팀-접속코드-2026 python3 server/ai_server.py
 ```
 - `TEAM_CODES`: 팀 접속 코드(10자 이상, 쉼표로 여러 개). 직원은 **AI 설정**에 이 코드를 넣습니다.
-- `AI_MODEL`(기본 `claude-opus-5-6`), `DAILY_LIMIT`(하루 분석 상한, 기본 300), `PORT`(기본 8080).
+- `AI_MODEL`(기본 `claude-opus-5-6`), `DAILY_LIMIT`(하루 분석 상한, 기본 300), `PORT`(기본 8080), `HOST`(기본 127.0.0.1 = 이 PC 안에서만. 클라우드는 0.0.0.0).
 - 휴대폰 카메라·암호화는 https에서만 동작하므로, 서버 앞에 https(클라우드 호스팅의 기본 https 등)를 두세요.
 - 기본 모델(Claude Opus 5.6)은 Anthropic 쪽 데이터 보관(30일) 설정이 필요합니다. 거절 응답이 오면 서버가 자동으로 다른 모델로 한 번 넘깁니다(fallback).
 - 화면을 GitHub Pages 등 다른 주소에 올릴 때만: 서버에 `ALLOW_ORIGIN=https://화면주소`, `python build.py --ai-origin https://서버주소`로 화면 보안 설정(CSP)에 서버 주소를 넣고, **AI 설정 → 서버 주소**에 서버 주소를 넣습니다.
+
+### 회사 PC에서 켜기 (Windows)
+PC가 켜져 있는 동안만 AI가 동작합니다. (꺼져 있으면 사진은 저장되고, 글은 직접 입력하거나 나중에 '다시 쓰기')
+
+1. **파이썬 설치**: python.org에서 Python 3 설치 (설치 첫 화면에서 "Add python.exe to PATH" 체크).
+2. **API 키·팀 코드 넣기 (처음 한 번)**: 시작 메뉴 → "명령 프롬프트"를 열고 아래 두 줄 실행 후 창을 닫습니다.
+   ```bat
+   setx ANTHROPIC_API_KEY "여기에-API-키"
+   ```
+   ```bat
+   setx TEAM_CODES "우리팀-접속코드-2026"
+   ```
+   API 키는 platform.claude.com → API Keys에서 만듭니다. 파일이나 메신저에 적어 두지 마세요.
+3. **서버 켜기**: `server\start-windows.bat` 더블클릭. "AI 중계 서버 시작: http://127.0.0.1:8080"이 보이면 성공. PC에서 `http://localhost:8080` 으로 화면이 열립니다.
+4. **휴대폰에서 쓸 https 주소 만들기 (고정 주소)**: 서버는 이 PC 안에서만 받도록 되어 있어서, https 터널을 하나 둡니다.
+   - Tailscale(tailscale.com) 설치 → 로그인 → 명령 프롬프트에서:
+   ```bat
+   tailscale funnel --bg 8080
+   ```
+   - 처음이면 관리 화면에서 HTTPS·Funnel을 켜라는 안내가 나옵니다. 끝나면 `https://PC이름.xxxx.ts.net` 고정 주소가 나옵니다.
+   - 직원 휴대폰은 이 주소로 접속 → 비밀번호 설정 → **AI 설정**에 팀 접속 코드 입력. (서버 주소 칸은 비워 둠)
+5. **주의**: 기록은 휴대폰 브라우저에 **주소별로** 저장됩니다. 주소가 바뀌면 예전 기록이 안 보이니(지워지진 않음) 고정 주소를 쓰고, 바꿔야 하면 먼저 **보안 설정 → 암호화 백업**을 받으세요.
+   회사 PC에 프로그램 설치·외부 연결을 열기 전에 전산 담당자에게 허락을 받으세요.
 
 ### 테스트
 ```bash
