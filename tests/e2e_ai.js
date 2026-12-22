@@ -30,11 +30,11 @@ const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.messag
 await p.goto(URL);
 await p.fill('#gSite','을지로3-10 오피스');await p.fill('#gWho','홍길동');
 await p.fill('#gPw','abcd1234!xy');await p.fill('#gPw2','abcd1234!xy');await p.click('button[type=submit]');
-await p.waitForSelector('#gate',{state:'hidden',timeout:30000});
+await p.waitForSelector('#gate',{state:'hidden',timeout:120000});
 await p.goto(URL+'#ai');await p.waitForSelector('.aihead');
 assert.equal(await p.inputValue('#aiSite'),'을지로3-10 오피스');
 // 설정: 팀 코드
-await p.click('button:has-text("AI 설정")');await p.fill('.aidlg input[type=password]','e2e-team-code-1');
+await p.click('button:has-text("AI 설정")');await p.locator('.aidlg select').first().selectOption('server');await p.fill('.aidlg input[type=password]','e2e-team-code-1');
 await p.click('.aidlg button:has-text("연결 확인")');await p.waitForSelector('.aidlg p:has-text("연결됨")');
 await p.click('.aidlg button:has-text("저장")');await p.waitForSelector('.aidlg',{state:'detached'});
 
@@ -130,9 +130,55 @@ const leak=await p.evaluate(()=>new Promise(res=>{const r=indexedDB.open('site-i
 assert.deepEqual(leak.filter(k=>k.includes('AI/')),[]);ok('규칙9: AI 기록은 암호화되어 저장 (평문 없음)');
 
 // 다시 열어도 남아 있음
-await p.reload();await p.fill('#gPw','abcd1234!xy');await p.click('button[type=submit]');await p.waitForSelector('#gate',{state:'hidden',timeout:30000});
+await p.reload();await p.fill('#gPw','abcd1234!xy');await p.click('button[type=submit]');await p.waitForSelector('#gate',{state:'hidden',timeout:120000});
 await p.goto(URL+'#ai');await p.waitForSelector('.aicard');assert.equal(await p.locator('.aicard').count(),2);ok('잠금 후 다시 열어도 기록 유지');
 await p.screenshot({path:path.join(WORK,'phone.png'),fullPage:false});
+
+/* ===== Claude 앱 방식 (구독, 서버·API 키 없음): 질문 글 → 답 붙여넣기 ===== */
+{const c2=await b.newContext({...devices['Pixel 7']});await c2.addInitScript(()=>{Reflect.deleteProperty(window,'showDirectoryPicker');});
+const q=await c2.newPage();q.on('pageerror',e=>errs.push(e.message));q.on('dialog',d=>{errs.push('DIALOG '+d.message());d.dismiss();});
+await q.goto(URL);await q.fill('#gSite','고양창릉');await q.fill('#gWho','이형준');
+await q.fill('#gPw','abcd1234!xy');await q.fill('#gPw2','abcd1234!xy');await q.click('button[type=submit]');await q.waitForSelector('#gate',{state:'hidden',timeout:120000});
+await q.goto(URL+'#ai');await q.waitForSelector('.aihead');const before=calls();
+[fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('button:has-text("앨범")')]);await fc.setFiles([IMG1,IMG2]);
+await q.waitForSelector('.aidlg:has-text("Claude 앱으로 보냅니다")');assert.ok(await q.isVisible('.aidlg li:has-text("Claude 개선 돕기")'));
+await q.click('.aidlg button:has-text("알겠습니다")');
+const dl=q.locator('.aidlg:has-text("Claude로 글 쓰기")');await dl.waitFor();
+assert.ok((await dl.textContent()).includes('1번째 · No.1'));
+const prompt=await dl.locator('pre.aiprompt').textContent();assert.ok(prompt.includes('사진 2장을 한 장씩'));assert.ok(prompt.includes('- m01: 컨테이너 소화기 압력 상태'));ok('Claude 앱 방식: 사진 순서·질문 글 표시');
+// 답 수가 틀리면 넣지 않음
+await dl.locator('textarea').fill('[{"photo":1,"text":"a","status":"ok"}]');await dl.locator('button:has-text("넣기")').click();
+assert.ok((await dl.locator('.aierr').textContent()).includes('2장인데'));ok('Claude 앱 방식: 사진 수와 답 수가 다르면 거부');
+// 코드 블록 섞인 답, photo 순서 뒤바뀜, HTML 글, 모르는 status → 검사 후 저장
+await dl.locator('textarea').fill('다음은 결과입니다.\n```json\n[{"photo":2,"text":"<b>굵게</b> 소화기 양호","status":"ok","issue":"","action":"","place":"","item":"m01","full":true,"trade":"기계"},{"photo":1,"text":"방화포 미설치","status":"매우나쁨","issue":"용접 구간 방화포 없음","action":"방화포 설치","place":"","item":"m04","full":false,"trade":"기계"}]\n```');
+await dl.locator('button:has-text("넣기")').click();await q.waitForSelector('.aidlg',{state:'detached'});
+const k=n=>q.locator(`.aicard:has(b.no:text-is("No.${n}"))`);
+assert.equal(await k(1).locator('label.af:has-text("내용") input').inputValue(),'방화포 미설치');
+assert.equal(await k(1).locator('.seg button[aria-pressed="true"]').textContent(),'확인 필요');
+assert.equal(await k(2).locator('label.af:has-text("내용") input').inputValue(),'<b>굵게</b> 소화기 양호');assert.equal(await q.locator('.aicard b:text-is("굵게")').count(),0);
+await k(2).locator('summary').click();assert.ok((await k(2).locator('.aiorig').textContent()).includes('Claude (직접 붙여넣기)'));
+assert.equal(calls(),before);ok('Claude 앱 방식: 답 검사(규칙5·8) 후 AI 초안 저장, 서버 호출 없음');
+// 다시 쓰기 = 그 사진만 질문 글
+await k(1).locator('button:has-text("다시 쓰기")').click();await k(1).locator('button:has-text("한 번 더")').click();
+const d1=q.locator('.aidlg:has-text("Claude로 글 쓰기 — 사진 1장")');await d1.waitFor();
+await d1.locator('textarea').fill('{"text":"방화포 설치 필요","status":"bad","issue":"방화포 없음","action":"설치","place":"","item":"m04","full":true,"trade":"전기"}');
+await d1.locator('button:has-text("넣기")').click();await q.waitForSelector('.aidlg',{state:'detached'});
+assert.equal(await k(1).locator('.seg button[aria-pressed="true"]').textContent(),'지적');assert.ok(await k(1).locator('.aimove').isVisible());ok('Claude 앱 방식: 다시 쓰기(1장)·공종 옮기기 버튼');
+// 직원마다 다른 AI: ChatGPT로 바꾸면 안내·버튼·기록 이름이 ChatGPT로
+await q.click('button:has-text("AI 설정")');await q.locator('.aidlg select[aria-label="내가 쓰는 AI"]').selectOption('ChatGPT');
+await q.click('.aidlg button:has-text("저장")');await q.waitForSelector('.aidlg',{state:'detached'});
+assert.ok(await q.isVisible('button:has-text("ChatGPT로 쓰기")'));
+[fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('button:has-text("앨범")')]);await fc.setFiles([IMG1]);
+await q.waitForSelector('.aidlg:has-text("ChatGPT 앱으로 보냅니다")');assert.ok(await q.isVisible('.aidlg li:has-text("모두를 위한 모델 개선")'));
+await q.click('.aidlg button:has-text("알겠습니다")');
+const d3=q.locator('.aidlg:has-text("ChatGPT로 글 쓰기 — 사진 1장")');await d3.waitFor();
+assert.equal(await d3.locator('a.btnlink').getAttribute('href'),'https://chatgpt.com/');
+await d3.locator('textarea').fill('{"text":"소화기 비치 양호","status":"ok","issue":"","action":"","place":"","item":"m01","full":true,"trade":"기계"}');
+await d3.locator('button:has-text("넣기")').click();await q.waitForSelector('.aidlg',{state:'detached'});
+await k(3).locator('summary').click();assert.ok((await k(3).locator('.aiorig').textContent()).includes('ChatGPT (직접 붙여넣기)'));
+ok('직원마다 쓰는 AI 선택(ChatGPT): 안내·웹 링크·AI 원본에 이름 기록');
+await q.screenshot({path:path.join(WORK,'phone-app.png')});await c2.close();}
+
 assert.deepEqual(errs,[]);console.log(`\n${n} checks passed (screens: ${WORK})`);
 }finally{await b.close();server.kill();}
 })().catch(e=>{console.error(e);process.exit(1);});

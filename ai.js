@@ -21,10 +21,18 @@ const nowIso=()=>new Date().toISOString();
 const fmt=x=>{const d=new Date(x);if(isNaN(d))return'';const p=n=>String(n).padStart(2,'0');return`${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;};
 
 /* ---------- 설정 ---------- */
+/* 직원마다 쓰는 AI 앱 (질문 글 + 사진 → 답 붙여넣기 방식이라 어느 AI든 가능) */
+const AIS={
+  Claude:{web:'https://claude.ai/new',tip:'Claude 설정 → 개인정보 보호에서 대화를 모델 학습에 쓰는 설정("Claude 개선 돕기")을 꺼 두세요.'},
+  ChatGPT:{web:'https://chatgpt.com/',tip:'ChatGPT 설정 → 데이터 제어에서 "모두를 위한 모델 개선"을 꺼 두세요.'},
+  Gemini:{web:'https://gemini.google.com/app',tip:'Gemini의 활동 기록(대화를 저장해 학습·개선에 쓰는 설정)을 꺼 두세요.'},
+  기타:{web:'',tip:'쓰는 AI에 대화를 학습에 쓰는 설정이 있으면 꺼 두세요.'}};
+const aiLabel=()=>A.cfg.ai==='기타'?(A.cfg.aiName||'내 AI'):A.cfg.ai;
+const modeKey=()=>A.cfg.mode==='server'?'server':'app:'+aiLabel();
 function defCfg(){const items={};for(const t of TRADES){const d=C.DEFAULT_ITEMS[t];items[t]={title:d.title,items:d.items.map(x=>({id:x.id,name:x.name,off:false}))};}
-  return{consent:'',server:'',code:'',name:'',items,texts:JSON.parse(JSON.stringify(C.DEFAULT_TEXTS))};}
+  return{mode:'app',ai:'Claude',aiName:'',consent:'',consentMode:'',server:'',code:'',name:'',items,texts:JSON.parse(JSON.stringify(C.DEFAULT_TEXTS))};}
 function cleanCfg(o){const d=defCfg();if(!o||typeof o!=='object')return d;
-  const c={consent:s(o.consent,40),server:/^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o.server||'')?o.server:'',code:s(o.code,200),name:s(o.name,30),items:{},texts:d.texts};
+  const c={mode:o.mode==='server'?'server':'app',ai:AIS[o.ai]?o.ai:'Claude',aiName:s(o.aiName,20),consent:s(o.consent,40),consentMode:s(o.consentMode,60),server:/^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o.server||'')?o.server:'',code:s(o.code,200),name:s(o.name,30),items:{},texts:d.texts};
   for(const t of TRADES){const g=o.items&&o.items[t];if(!g||!Array.isArray(g.items)){c.items[t]=d.items[t];continue;}
     c.items[t]={title:s(g.title,60)||d.items[t].title,items:g.items.filter(x=>x&&IID.test(x.id||'')).slice(0,80).map(x=>({id:x.id,name:s(x.name,80),off:!!x.off}))};}
   const T=o.texts&&typeof o.texts==='object'?o.texts:{};
@@ -101,17 +109,18 @@ async function callAi(trade,pid){
   if(!r.ok||!j||!j.ok)throw new Error((j&&typeof j.error==='string'?j.error:`AI 서버 오류(${r.status})`).slice(0,200));
   const res=C.cleanAi(j.result,new Set(items.map(x=>x.id)));if(!res)throw new Error('AI 응답 모양이 올바르지 않습니다.');   // 규칙 5 (브라우저에서도 다시 검사)
   return{...res,at:s(j.at,40)||nowIso(),model:s(j.model,60)};}
+function applyAi(sh,p,ai,rewrite){
+  p.ai=ai;p.aiErr='';                                // 규칙 2: AI 원본은 여기서만 바뀜 (처음 분석 · 다시 쓰기)
+  if(rewrite||!p.edited)Object.assign(p,{text:ai.text,status:ai.status,issue:ai.issue,action:ai.action,place:ai.place,item:ai.item,full:ai.full,edited:false,conf:null});}
 function analyze(sh,p,rewrite){
   if(A.busy.has(p.pid))return A.q;A.busy.add(p.pid);p.aiErr='';updateCard(p);
   A.q=A.q.then(async()=>{
-    try{const ai=await callAi(sh.trade,p.pid);
-      p.ai=ai;                                        // 규칙 2: AI 원본은 여기서만 바뀜 (처음 분석 · 다시 쓰기)
-      if(rewrite||!p.edited){Object.assign(p,{text:ai.text,status:ai.status,issue:ai.issue,action:ai.action,place:ai.place,item:ai.item,full:ai.full,edited:false,conf:null});}
-    }catch(e){p.aiErr=e.message||'AI 분석에 실패했습니다.';}   // 규칙 7: 사진은 그대로, 자동 재시도 없음
+    try{applyAi(sh,p,await callAi(sh.trade,p.pid),rewrite);}catch(e){p.aiErr=e.message||'AI 분석에 실패했습니다.';}   // 규칙 7: 사진은 그대로, 자동 재시도 없음
     finally{A.busy.delete(p.pid);saveSheet(sh);X.menu();if(A.sheets[sh.id]&&sh.photos.includes(p))updateCard(p,true);}});
   return A.q;}
 function askAi(sh,list,rewrite){
-  if(!A.cfg.consent){consent(ok=>{if(ok)askAi(sh,list,rewrite);});return;}
+  if(!A.cfg.consent||A.cfg.consentMode!==modeKey()){consent(ok=>{if(ok)askAi(sh,list,rewrite);});return;}
+  if(A.cfg.mode==='app'){appDlg(sh,list,rewrite);return;}
   if(!A.cfg.code){setStatus('AI 설정에서 팀 접속 코드를 넣으면 AI가 글을 씁니다. 지금은 직접 입력하세요.',6000);return;}
   for(const p of list)analyze(sh,p,rewrite);}
 
@@ -119,14 +128,59 @@ function askAi(sh,list,rewrite){
 function dlg(title,body,buttons){const d=h('dialog',{class:'aidlg'},h('form',{class:'dlg',method:'dialog'},h('h3',{text:title}),...body,h('div',{class:'flex',style:'justify-content:flex-end'},...buttons)));
   document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();return d;}
 function consent(cb){let ok=false;
-  const d=dlg('사진이 외부 AI로 전송됩니다',[
+  const d=A.cfg.mode==='app'?dlg(`사진을 ${aiLabel()} 앱으로 보냅니다`,[
+    h('p',{text:`AI 글을 받으려면 사진을 내 ${aiLabel()}(내 계정)에 직접 올립니다. 이 플랫폼이 사진을 다른 곳으로 보내지는 않습니다.`}),
+    h('ul',{},h('li',{text:AIS[A.cfg.ai].tip}),
+      h('li',{text:'사람 얼굴이나 개인정보(이름표·차량번호 등)가 크게 나온 사진은 피해 주세요.'}),
+      h('li',{text:'사진과 기록은 이 기기에만 암호화되어 저장되고, 이 기기의 비밀번호를 아는 사람(현장 담당자)만 볼 수 있습니다.'}),
+      h('li',{text:'AI 글은 초안입니다. 담당자가 확인한 것만 체크리스트·엑셀에 들어갑니다.'}))],
+    [h('button',{value:'no',text:'AI 없이 직접 입력'}),h('button',{class:'primary',value:'yes',text:'알겠습니다',onclick:()=>{ok=true;}})])
+  :dlg('사진이 외부 AI로 전송됩니다',[
     h('p',{text:'AI가 글을 쓰려면 사진 1장씩을 외부 AI 서비스(Anthropic사의 Claude)로 보냅니다.'}),
     h('ul',{},h('li',{text:'중계 서버는 사진과 결과를 저장하지 않습니다. Anthropic은 정책에 따라 최대 30일 보관할 수 있습니다.'}),
       h('li',{text:'사람 얼굴이나 개인정보(이름표·차량번호 등)가 크게 나온 사진은 피해 주세요.'}),
       h('li',{text:'사진과 기록은 이 기기에만 암호화되어 저장되고, 이 기기의 비밀번호를 아는 사람(현장 담당자)만 볼 수 있습니다.'}),
       h('li',{text:'AI 글은 초안입니다. 담당자가 확인한 것만 체크리스트·엑셀에 들어갑니다.'}))],
     [h('button',{value:'no',text:'AI 없이 직접 입력'}),h('button',{class:'primary',value:'yes',text:'동의하고 AI 사용',onclick:()=>{ok=true;}})]);
-  d.addEventListener('close',async()=>{if(ok){A.cfg.consent=nowIso();await saveCfg();}cb(ok);});}
+  d.addEventListener('close',async()=>{if(ok){A.cfg.consent=nowIso();A.cfg.consentMode=modeKey();await saveCfg();}cb(ok);});}
+
+/* ---------- 내 AI 앱으로 글 쓰기 (Claude·ChatGPT·Gemini 등 각자 쓰는 AI, API 키·서버 없음) ----------
+   사진(번호 순서) + 질문 글을 휴대폰 공유로 내 AI 앱에 보냄 → AI 답(JSON)을 붙여 넣음 → 검사(규칙 5) 후 AI 원본으로 저장 */
+const MAX_BATCH=10;
+function appDlg(sh,list,rewrite){
+  list=list.filter(p=>sh.photos.includes(p)&&!p.deleted).sort((a,b)=>a.no-b.no);if(!list.length)return;
+  const rest=list.length-MAX_BATCH;list=list.slice(0,MAX_BATCH);
+  const items=itemsOf(sh.trade).filter(x=>!x.off&&x.name.trim()).map(x=>({id:x.id,name:x.name.trim()}));
+  const prompt=C.batchPrompt(sh.trade,items,list.length);
+  const msg=h('p',{class:'aierr',role:'alert'});
+  const ta=h('textarea',{rows:5,maxLength:60000,placeholder:'AI의 답을 여기에 붙여 넣으세요','aria-label':'AI 답 붙여넣기'});
+  const pv=h('details',{},h('summary',{text:'질문 글 보기'}),h('pre',{class:'aiprompt',text:prompt}));
+  const files=()=>Promise.all(list.map(async(p,i)=>{const b=await Sec.readBlob(P.photo(p.pid),'image/jpeg');if(!b)throw new Error(`No.${p.no} 사진을 찾지 못했습니다.`);return new File([b],`${i+1}_No${p.no}.jpg`,{type:'image/jpeg'});}));
+  const copy=async()=>{try{await navigator.clipboard.writeText(prompt);setStatus('질문 글을 복사했습니다.',2500);return true;}
+    catch(e){pv.open=true;msg.textContent='자동 복사가 안 됩니다. "질문 글 보기"의 글을 길게 눌러 복사하세요.';return false;}};
+  const canShare=!!(navigator.share&&navigator.canShare);
+  const ai=aiLabel(),web=AIS[A.cfg.ai].web;
+  const share=h('button',{type:'button',class:'primary',hidden:!canShare,onclick:async()=>{msg.textContent='';
+    try{const fs=await files();await copy();
+      if(!navigator.canShare({files:fs})){msg.textContent=`이 기기는 사진 공유를 지원하지 않습니다. [사진 저장] 후 ${ai}에 직접 첨부하세요.`;return;}
+      await navigator.share({files:fs,text:prompt});}
+    catch(e){if(e.name!=='AbortError')msg.textContent='공유하지 못했습니다: '+(e.message||e.name);}}},`${ai} 앱으로 보내기`);
+  const save=h('button',{type:'button',onclick:async()=>{try{for(const f of await files())download(f.name,f,'image/jpeg');}catch(e){msg.textContent=e.message;}}},'사진 저장');
+  const d=dlg(`${ai}로 글 쓰기 — 사진 ${list.length}장`,[
+    h('ol',{class:'aisteps'},
+      h('li',{text:canShare?`[${ai} 앱으로 보내기] → 공유 목록에서 ${ai} 선택 → 보내기. (질문 글이 안 붙어 있으면 입력칸을 길게 눌러 붙여넣기 — 이미 복사됨)`
+        :`[질문 글 복사] + [사진 저장] → ${ai}에 사진을 아래 번호 순서대로 첨부하고 질문 글을 붙여 넣어 보냅니다.`}),
+      h('li',{text:`${ai}의 답(JSON)을 전체 복사합니다.`}),
+      h('li',{text:'아래 칸에 붙여 넣고 [넣기]를 누릅니다.'})),
+    h('div',{class:'aiorder'},...list.map((p,i)=>h('figure',{},pimg(p.pid),h('figcaption',{text:`${i+1}번째 · No.${p.no}`})))),
+    rest>0?h('p',{class:'hint',text:`한 번에 ${MAX_BATCH}장까지 보냅니다. 남은 ${rest}장은 넣은 뒤 이어서 보냅니다.`}):null,
+    h('div',{class:'flex'},share,h('button',{type:'button',onclick:copy},'질문 글 복사'),save,web?h('a',{class:'btnlink',href:web,target:'_blank',rel:'noopener noreferrer'},`${ai} 웹 열기`):null),pv,ta,msg],
+    [h('button',{value:'cancel',text:'나중에'}),h('button',{class:'primary',value:'ok',text:'넣기',onclick:e=>{e.preventDefault();
+      try{const res=C.alignResults(C.parsePasted(ta.value),list.length,new Set(items.map(x=>x.id)));const at=nowIso();
+        list.forEach((p,i)=>applyAi(sh,p,{...res[i],at,model:`${ai} (직접 붙여넣기)`},rewrite));
+        saveSheet(sh,true);d.close();render();X.menu();setStatus(`사진 ${list.length}장에 ${ai} 글을 넣었습니다. 내용을 보고 [확인]을 누르세요.`,5000);
+        if(rest>0){const left=live(sh).filter(p=>!p.ai&&!p.conf);if(left.length)setTimeout(()=>appDlg(sh,left,false),300);}}
+      catch(err){msg.textContent=err.message;}}})]);}
 
 /* ---------- 삭제 + 되돌리기 ---------- */
 function removePhoto(sh,p){
@@ -164,8 +218,10 @@ function render(box){if(box)root=box;if(!root)return;cards.clear();const sh=curS
     h('div',{},h('span',{class:'lb',text:'공종'}),tradeSeg),
     h('div',{class:'flex'},h('button',{type:'button',class:'primary cam',onclick:()=>pick(true)},icon('i-camera'),' 촬영'),
       h('button',{type:'button',class:'cam',onclick:()=>pick(false)},icon('i-image'),' 앨범(여러 장)'),
+      A.cfg.mode==='app'?h('button',{type:'button',onclick:()=>{const x=curSheet(false);const l=live(x).filter(p=>!p.ai&&!p.conf);if(!l.length){setStatus('AI 글이 없는 사진이 없습니다.',2500);return;}askAi(x,l,false);}},`${aiLabel()}로 쓰기`):null,
       h('span',{class:'sp'}),h('button',{type:'button',onclick:settings},'AI 설정')),
-    h('p',{class:'ainote',text:'📷 사진은 AI 분석을 위해 외부 AI(Anthropic Claude)로 전송됩니다. 사진과 기록은 이 기기에만 암호화되어 남습니다.'+(A.cfg.code?'':' · AI 설정에서 팀 접속 코드를 넣어야 AI가 글을 씁니다.')}),
+    h('p',{class:'ainote',text:A.cfg.mode==='app'?`📷 AI 글은 내 ${aiLabel()} 앱에 사진을 보내 받습니다(추가 비용 없음). 사진과 기록은 이 기기에만 암호화되어 남습니다.`
+      :'📷 사진은 AI 분석을 위해 외부 AI(Anthropic Claude)로 전송됩니다. 사진과 기록은 이 기기에만 암호화되어 남습니다.'+(A.cfg.code?'':' · AI 설정에서 팀 접속 코드를 넣어야 AI가 글을 씁니다.')}),
     chips(sum));
   const tabs=h('div',{class:'tabs aitabs',role:'tablist'},...[['photos',`사진 ${sum.photos}`],['check','체크리스트'],['acts',`조치 ${sum.openActs||''}`.trim()]].map(([k,l])=>
     h('button',{type:'button',role:'tab','aria-selected':String(A.tab===k),onclick:()=>{A.tab=k;render();}},l)));
@@ -245,6 +301,10 @@ function actView(sh){
 /* ---------- 설정 화면 (서버·이름·문구·점검항목) ---------- */
 function settings(){
   const c=A.cfg;let tr=A.cur.trade;const msg=h('p',{class:'hint',role:'status'});
+  const modeSel=sel([['app','내 AI 앱에 직접 보내기 (추가 비용 없음)'],['server','AI 서버 자동 (API 크레딧 필요)']],c.mode,v=>{srvBox.hidden=v!=='server';appBox.hidden=v==='server';});
+  const aiName=h('input',{value:c.aiName,maxLength:20,placeholder:'예: Copilot, 뤼튼',hidden:c.ai!=='기타','aria-label':'AI 이름'});
+  const aiSel=sel(Object.keys(AIS).map(k=>[k,k==='기타'?'기타 (이름 직접 입력)':k]),c.ai,v=>{aiName.hidden=v!=='기타';},{'aria-label':'내가 쓰는 AI'});
+  const appBox=h('label',{class:'af',hidden:c.mode==='server'},h('span',{class:'lb',text:'내가 쓰는 AI (기기마다 따로 저장)'}),h('div',{class:'flex'},aiSel,aiName));
   const srv=h('input',{value:c.server,placeholder:'비우면 이 화면과 같은 주소',maxLength:120});
   const code=h('input',{type:'password',value:c.code,maxLength:200,autocomplete:'off'});
   const name=h('input',{value:c.name||S.cfg.inspector||'',maxLength:30});
@@ -262,8 +322,9 @@ function settings(){
     try{const r=await fetch(base+'/api/ping',{method:'POST',credentials:'omit',headers:{'Authorization':'Bearer '+code.value.trim()}});const j=await r.json().catch(()=>null);
       msg.textContent=r.ok&&j&&j.ok?`연결됨 (모델 ${String(j.model||'').slice(0,40)})`:(j&&typeof j.error==='string'?j.error.slice(0,120):`연결 실패 (${r.status})`);}
     catch(e){msg.textContent='서버에 연결하지 못했습니다.';}}},'연결 확인');
+  const srvBox=h('fieldset',{hidden:c.mode!=='server'},h('legend',{text:'AI 서버'}),h('label',{class:'af'},h('span',{class:'lb',text:'서버 주소'}),srv),h('label',{class:'af'},h('span',{class:'lb',text:'팀 접속 코드'}),code),h('div',{class:'flex'},ping),msg);
   const d=dlg('AI 설정',[
-    h('fieldset',{},h('legend',{text:'AI 서버'}),h('label',{class:'af'},h('span',{class:'lb',text:'서버 주소'}),srv),h('label',{class:'af'},h('span',{class:'lb',text:'팀 접속 코드'}),code),h('div',{class:'flex'},ping),msg),
+    h('label',{class:'af'},h('span',{class:'lb',text:'AI 사용 방식'}),modeSel),appBox,srvBox,
     h('label',{class:'af'},h('span',{class:'lb',text:'내 이름 (작성자·확인자로 기록)'}),name),
     h('details',{},h('summary',{text:'엑셀 실적표 문구'}),tf('site','기본 현장명'),tf('policy','현장안전보건방침'),tf('goal','안전보건목표'),tf('task','추진과제'),tf('detail','세부항목'),tf('target','목표'),tf('owner','담당'),tf('basis','실시기준')),
     h('fieldset',{},h('legend',{text:'점검항목'}),h('label',{class:'af'},h('span',{class:'lb',text:'공종'}),trSel),h('label',{class:'af'},h('span',{class:'lb',text:'점검 제목'}),titleIn),h('label',{class:'af'},h('span',{class:'lb',text:'부서'}),dept),list,
@@ -274,7 +335,7 @@ function settings(){
       draft[tr].title=titleIn.value.trim()||draft[tr].title;T.dept[tr]=dept.value.trim();
       for(const t of TRADES)draft[t].items=draft[t].items.filter(x=>x.name.trim()||x.off).map(x=>({id:x.id,name:x.name.trim(),off:x.off}));
       for(const k of Object.keys(tx))T[k]=tx[k].value.trim();
-      Object.assign(c,{server:base,code:code.value.trim(),name:name.value.trim(),items:draft});
+      Object.assign(c,{mode:modeSel.value==='server'?'server':'app',ai:AIS[aiSel.value]?aiSel.value:'Claude',aiName:aiName.value.trim().slice(0,20),server:base,code:code.value.trim(),name:name.value.trim(),items:draft});
       if(await saveCfg()){d.close();render();setStatus('AI 설정을 저장했습니다.',2500);}}})]);}
 
 /* ---------- 엑셀 ---------- */
