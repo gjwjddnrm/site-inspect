@@ -1,0 +1,138 @@
+// 화면 테스트 (휴대폰 화면, 가짜 Claude): 규칙 1~9 + 조치 완료 + 엑셀
+//   node tests/e2e_ai.js            (python3·playwright 필요, 포트 8790 사용)
+'use strict';
+const {chromium,devices}=require('playwright');
+const {spawn,execFileSync}=require('child_process');
+const fs=require('fs'),os=require('os'),path=require('path'),assert=require('assert');
+const ROOT=path.resolve(__dirname,'..'),WORK=fs.mkdtempSync(path.join(os.tmpdir(),'aie2e-')),PORT=8790,URL=`http://127.0.0.1:${PORT}/`;
+const replies=a=>fs.writeFileSync(path.join(WORK,'replies.json'),JSON.stringify(a));
+const calls=()=>+(fs.existsSync(path.join(WORK,'calls.txt'))?fs.readFileSync(path.join(WORK,'calls.txt'),'utf8'):0);
+const R=(o)=>Object.assign({text:'',status:'ok',issue:'',action:'',place:'',item:'',full:false,trade:'기계'},o);
+let n=0;const ok=(name)=>{n++;console.log('ok -',name);};
+
+/* EXIF 촬영일(2026-11-24)이 든 JPEG: sample.jpg 앞에 APP1(Exif) 끼워 넣기 */
+function withExif(jpg,dt){const le=[];const u16=v=>le.push(v&255,v>>8&255),u32=v=>le.push(v&255,v>>8&255,v>>16&255,v>>>24&255);
+  le.push(0x49,0x49);u16(42);u32(8);u16(1);u16(0x8769);u16(4);u32(1);u32(26);u32(0);u16(1);u16(0x9003);u16(2);u32(20);u32(44);u32(0);for(const c of dt)le.push(c.charCodeAt(0));le.push(0);
+  const app=[0x45,0x78,0x69,0x66,0,0,...le],len=app.length+2;return Buffer.concat([Buffer.from([0xFF,0xD8,0xFF,0xE1,len>>8,len&255,...app]),jpg.subarray(2)]);}
+const sample=fs.readFileSync(path.join(__dirname,'sample.jpg'));
+const IMG1=path.join(WORK,'exif.jpg'),IMG2=path.join(WORK,'plain.jpg');
+fs.writeFileSync(IMG1,withExif(sample,'2026:11:24 09:15:00'));fs.writeFileSync(IMG2,sample);
+
+(async()=>{
+replies([]);
+const server=spawn('python3',[path.join(__dirname,'fake_ai_server.py'),String(PORT),WORK],{stdio:['ignore','pipe','inherit']});
+await new Promise(r=>server.stdout.once('data',r));
+const b=await chromium.launch();
+try{
+const ctx=await b.newContext({...devices['Pixel 7'],acceptDownloads:true});
+await ctx.addInitScript(()=>{Reflect.deleteProperty(window,'showDirectoryPicker');});
+const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('dialog',d=>{errs.push('DIALOG '+d.message());d.dismiss();});
+await p.goto(URL);
+await p.fill('#gSite','을지로3-10 오피스');await p.fill('#gWho','홍길동');
+await p.fill('#gPw','abcd1234!xy');await p.fill('#gPw2','abcd1234!xy');await p.click('button[type=submit]');
+await p.waitForSelector('#gate',{state:'hidden',timeout:30000});
+await p.goto(URL+'#ai');await p.waitForSelector('.aihead');
+assert.equal(await p.inputValue('#aiSite'),'을지로3-10 오피스');
+// 설정: 팀 코드
+await p.click('button:has-text("AI 설정")');await p.fill('.aidlg input[type=password]','e2e-team-code-1');
+await p.click('.aidlg button:has-text("연결 확인")');await p.waitForSelector('.aidlg p:has-text("연결됨")');
+await p.click('.aidlg button:has-text("저장")');await p.waitForSelector('.aidlg',{state:'detached'});
+
+// 사진 2장 (No.1: 지적 + AI는 전기 공종으로 봄, No.2: 양호·full)
+replies([R({text:'분전반 주변 가연물 방치',status:'bad',issue:'분전반 앞에 목재가 쌓여 있음',action:'가연물 치우기',item:'m02',trade:'전기'}),
+  R({text:'컨테이너 소화기 배치 양호',item:'m01',full:true})]);
+let [fc]=await Promise.all([p.waitForEvent('filechooser'),p.click('button:has-text("앨범")')]);await fc.setFiles([IMG1,IMG2]);
+// 규칙 9: 첫 사용 때 외부 AI 전송 안내 → 동의 전에는 호출 없음
+await p.waitForSelector('.aidlg:has-text("외부 AI로 전송")');assert.equal(calls(),0);
+assert.ok(await p.isVisible('.aidlg li:has-text("비밀번호를 아는 사람")'));
+await p.click('.aidlg button:has-text("동의하고 AI 사용")');ok('규칙9: 외부 AI 전송 안내·동의 후에만 AI 호출');
+const card=k=>p.locator(`.aicard:has(b.no:text-is("No.${k}"))`);
+await card(1).locator('.chip:has-text("AI 초안")').waitFor({timeout:20000});await card(2).locator('.chip:has-text("AI 초안")').waitFor({timeout:20000});
+assert.equal(calls(),2);
+assert.ok(fs.readFileSync(path.join(WORK,'last_prompt.txt'),'utf8').includes('- m01: 컨테이너 소화기 압력 상태'));
+assert.ok((await card(1).textContent()).includes('촬영일 (사진 정보)'));assert.equal(await card(1).locator('input[type=date]').first().inputValue(),'2026-11-24');
+assert.ok((await card(2).textContent()).includes('(파일 날짜)'));ok('촬영일: EXIF 우선, 없으면 파일 날짜');
+
+// 규칙 1: 확인 전에는 체크리스트에 안 들어감
+await p.click('.aitabs button:has-text("체크리스트")');
+assert.equal(await p.locator('.ckrow:has-text("컨테이너 소화기 압력 상태") .chip').textContent(),'미점검');
+await p.click('.aitabs button:has-text("사진")');ok('규칙1: 확인 전 AI 초안은 체크리스트에 반영 안 됨');
+
+// 규칙 6: 다른 공종 → 자동으로 안 옮기고 버튼만
+assert.ok(await card(1).locator('.aimove button:has-text("전기(으)로 옮기기")').isVisible());
+assert.equal(await p.locator('.aihead .seg button[aria-pressed="true"]').textContent().then(t=>t.trim().slice(0,2)),'기계');ok('규칙6: 다른 공종이면 옮기기 버튼만 보임 (자동 이동 없음)');
+
+// 규칙 2: 직원이 고쳐도 AI 원본은 그대로
+const t1=card(1).locator('label.af:has-text("내용") input');await t1.fill('분전반 앞 목재 적치, 즉시 정리');
+await card(1).locator('summary').click();
+assert.ok((await card(1).locator('.aiorig').textContent()).includes('분전반 주변 가연물 방치'));
+assert.ok(await card(1).locator('.chip:has-text("수정함")').isVisible());ok('규칙2: 글을 고쳐도 AI 원본 유지');
+
+// 확인 → 체크리스트·조치
+await card(2).locator('button:text-is("확인")').click();await card(2).locator('.chip:has-text("확인됨 · 홍길동")').waitFor();
+await card(1).locator('button:text-is("확인")').click();await card(1).locator('.chip:has-text("확인됨")').waitFor();
+await p.click('.aitabs button:has-text("체크리스트")');
+assert.equal(await p.locator('.ckrow:has-text("컨테이너 소화기 압력 상태") .chip').textContent(),'이상무');
+assert.equal(await p.locator('.ckrow:has-text("냉장고 및 정수기") .chip').textContent(),'지적');
+assert.equal(await p.locator('.ckrow:has-text("화기 작업 구간 소화기") .chip').textContent(),'미점검');ok('규칙3·4: 확인 후 이상무/지적 집계, 사진 없는 항목은 비움');
+await p.locator('.ckrow:has-text("냉장고 및 정수기") select').selectOption('확인 필요');
+assert.equal(await p.locator('.ckrow:has-text("냉장고 및 정수기") .chip').textContent(),'확인 필요 (직접)');ok('규칙4: 직원이 고른 값 우선');
+await p.locator('.ckrow:has-text("냉장고 및 정수기") select').selectOption('');
+
+// 조치 완료
+await p.click('.aitabs button:has-text("조치")');await p.click('.actrow button:has-text("조치 완료")');
+await p.waitForSelector('.actrow .chip:has-text("조치 완료")');await p.click('.aitabs button:has-text("사진")');ok('조치 완료 처리');
+
+// 다시 쓰기 → AI 원본이 새 결과로 바뀌고 확인이 풀림 (규칙 1·2)
+replies([R({text:'분전반 앞 목재 적치 — 새 글',status:'bad',issue:'다시 본 결과',action:'정리',item:'m02',trade:'전기'})]);
+const rw=card(1).locator('button:has-text("다시 쓰기")');await rw.click();await card(1).locator('button:has-text("한 번 더")').click();
+await card(1).locator('.chip:has-text("AI 초안")').waitFor({timeout:20000});
+await card(1).locator('summary').click();assert.ok((await card(1).locator('.aiorig').textContent()).includes('새 글'));
+assert.equal(await card(1).locator('label.af:has-text("내용") input').inputValue(),'분전반 앞 목재 적치 — 새 글');ok('규칙2: 다시 쓰기 때만 AI 원본이 바뀜 (확인도 다시)');
+
+// 규칙 7: 실패해도 사진은 남고, 자동으로 다시 부르지 않음
+replies(['REFUSE']);const before=calls();
+[fc]=await Promise.all([p.waitForEvent('filechooser'),p.click('button:has-text("앨범")')]);await fc.setFiles([IMG2]);
+await card(3).locator('.chip:has-text("AI 실패")').waitFor({timeout:20000});await p.waitForTimeout(2500);
+assert.equal(calls(),before+1);assert.ok(await card(3).locator('img').isVisible());
+await card(3).locator('label.af:has-text("내용") input').fill('직접 입력한 내용');ok('규칙7: AI 실패 → 사진 남음, 직접 입력 가능, 자동 재호출 없음');
+
+// 규칙 8: AI 글이 HTML이어도 글자로만
+replies([R({text:'<img src=x onerror=alert(1)>',status:'chk',issue:'<b>굵게</b>',item:'m01'})]);
+await card(3).locator('button:has-text("다시 쓰기")').click();await card(3).locator('button:has-text("한 번 더")').click();
+await card(3).locator('.chip:has-text("AI 초안")').waitFor({timeout:20000});
+assert.equal(await card(3).locator('label.af:has-text("내용") input').inputValue(),'<img src=x onerror=alert(1)>');
+assert.equal(await p.locator('img[src="x"]').count(),0);assert.equal(await p.locator('.aicard b:text-is("굵게")').count(),0);ok('규칙8: AI 글·입력은 HTML로 해석되지 않음');
+
+// 규칙 6: 버튼을 눌러야 옮겨짐
+await card(1).locator('.aimove button').click();
+await p.waitForSelector('.aihead .seg button[aria-pressed="true"]:has-text("전기")');
+assert.ok(await p.locator('.aicard').first().textContent().then(t=>t.includes('새 글')));
+await p.click('.aihead .seg button:has-text("기계")');ok('규칙6: 옮기기 버튼으로만 공종 이동');
+
+// 삭제 + 되돌리기
+const nBefore=await p.locator('.aicard').count();
+await card(3).locator('button:has-text("삭제")').click();assert.equal(await p.locator('.aicard').count(),nBefore-1);
+await p.click('.undo button:has-text("되돌리기")');assert.equal(await p.locator('.aicard').count(),nBefore);ok('삭제 되돌리기');
+
+// 엑셀: 저장 전 미확인·미점검 수 안내
+await p.click('.top button:has-text("엑셀 저장")');const dl=p.locator('.aidlg:has-text("엑셀로 저장")');await dl.waitFor();
+const dtxt=await dl.textContent();assert.ok(dtxt.includes('미확인 사진 1장'),dtxt);assert.ok(/미점검 항목 9개/.test(dtxt),dtxt);
+const [down]=await Promise.all([p.waitForEvent('download'),dl.locator('button:has-text("그래도 저장")').click()]);
+const xf=path.join(WORK,'out.xlsx');await down.saveAs(xf);/* 헤드리스 브라우저는 한글 파일 이름을 'download'로 보고함 (실제 크롬은 한글 이름 유지) */
+const chk=execFileSync('python3',['-c',`import openpyxl,sys;wb=openpyxl.load_workbook(sys.argv[1]);print('|'.join(wb.sheetnames));ws=wb['AI 판별 결과'];print([c.value for c in ws[5]][8]);print(len(wb['사진대지']._images))`,xf]).toString();
+assert.ok(chk.includes('실적표|사진대지|예방점검 체크리스트|지적사항 조치표|AI 판별 결과'),chk);ok('엑셀 5시트 저장: '+chk.trim().split('\n').join(' / '));
+
+// 규칙 9: 기기 저장소에는 암호문만 (글자가 그대로 보이지 않음)
+await p.waitForTimeout(1000);
+const leak=await p.evaluate(()=>new Promise(res=>{const r=indexedDB.open('site-inspect-sec');r.onsuccess=()=>{const tx=r.result.transaction('kv');const st=tx.objectStore('kv');const out=[];
+  st.openCursor().onsuccess=e=>{const c=e.target.result;if(!c){res(out);return;}const v=c.value;const s=v instanceof Uint8Array||v instanceof ArrayBuffer?new TextDecoder().decode(v):JSON.stringify(v);if(/컨테이너 소화기|직접 입력한 내용|홍길동/.test(s))out.push(String(c.key));c.continue();};};}));
+assert.deepEqual(leak.filter(k=>k.includes('AI/')),[]);ok('규칙9: AI 기록은 암호화되어 저장 (평문 없음)');
+
+// 다시 열어도 남아 있음
+await p.reload();await p.fill('#gPw','abcd1234!xy');await p.click('button[type=submit]');await p.waitForSelector('#gate',{state:'hidden',timeout:30000});
+await p.goto(URL+'#ai');await p.waitForSelector('.aicard');assert.equal(await p.locator('.aicard').count(),2);ok('잠금 후 다시 열어도 기록 유지');
+await p.screenshot({path:path.join(WORK,'phone.png'),fullPage:false});
+assert.deepEqual(errs,[]);console.log(`\n${n} checks passed (screens: ${WORK})`);
+}finally{await b.close();server.kill();}
+})().catch(e=>{console.error(e);process.exit(1);});

@@ -2,3 +2,4 @@
 *.enc
 *.pdf
 보안정보.json
+__pycache__/

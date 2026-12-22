@@ -113,6 +113,7 @@ async function loadAll(){
   S.cfg=(await Sec.readJSON(P.cfg))||{};
   const tl=(await Sec.readJSON(P.tpls))?.items||[];S.tpls=[];for(const t of tl){try{S.tpls.push(cleanTpl(t,true));}catch(e){}}
   S.recs={};for(const p of await Sec.list('점검기록')){const r=await Sec.readJSON(p);const c=cleanRec(r);if(c)S.recs[c.id]=c;}
+  await AI.load();
 }
 function cleanRec(r){
   if(!r||typeof r!=='object'||!RID.test(r.id||'')||!okId(r.tpl))return null;
@@ -133,7 +134,7 @@ function saveTpls(now){clearTimeout(tplT);const go=()=>guard(()=>Sec.writeJSON(P
 const recTimers=new Map();
 function saveRecNow(r){clearTimeout(recTimers.get(r.id));recTimers.delete(r.id);return guard(()=>Sec.writeJSON(P.rec(r.id),r)).then(ok=>{const s=$('savedInd');if(s&&S.cur[r.tpl]===r.id)s.textContent=ok?'✓ 저장됨 '+new Date().toTimeString().slice(0,5):'⚠ 저장 실패';return ok;});}
 function dirty(r){r.updated=new Date().toISOString();const s=$('savedInd');if(s)s.textContent='저장 중…';clearTimeout(recTimers.get(r.id));recTimers.set(r.id,setTimeout(()=>saveRecNow(r),700));schedulePreview();}
-async function flushAll(){for(const id of [...recTimers.keys()]){const r=S.recs[id];if(r)await saveRecNow(r);}if(tplT){clearTimeout(tplT);tplT=null;await saveTpls(true);}}
+async function flushAll(){await AI.flush();for(const id of [...recTimers.keys()]){const r=S.recs[id];if(r)await saveRecNow(r);}if(tplT){clearTimeout(tplT);tplT=null;await saveTpls(true);}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&Sec.isOpen())flushAll();});
 
 /* ======================= 사진 =======================
@@ -148,13 +149,13 @@ function loadImage(file){
   return viaImg();
   function viaImg(){return new Promise((res,rej)=>{const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>{URL.revokeObjectURL(u);res(im);};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('사진을 읽지 못했어요. (JPG·PNG 사진만 가능)'));};im.src=u;});}
 }
-async function processImage(file,label){
+async function processImage(file,label,opts){
   if(!/^image\//.test(file.type||'image/'))throw new Error('사진 파일이 아니에요.');
   if(file.size>40*1024*1024)throw new Error('사진이 너무 커요. (40MB 이하)');
   const bmp=await loadImage(file);const W0=bmp.width,H0=bmp.height,k=Math.min(1,1600/Math.max(W0,H0));
   const W=Math.max(1,Math.round(W0*k)),H=Math.max(1,Math.round(H0*k));
   const c=h('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);g.drawImage(bmp,0,0,W,H);if(bmp.close)bmp.close();
-  if(S.cfg.stamp!==false){const now=new Date();
+  if(S.cfg.stamp!==false&&!(opts&&opts.stamp===false)){const now=new Date();
     const lines=[S.cfg.site||'',`${iso(now)} (${DOW[now.getDay()]}) ${pad(now.getHours())}:${pad(now.getMinutes())}`,label||''].map(s=>s.trim()).filter(Boolean);
     const fs=Math.max(13,Math.round(Math.min(W,H)*0.035)),lh=Math.round(fs*1.35),padd=Math.round(fs*.55);
     g.font=`600 ${fs}px "Malgun Gothic","Apple SD Gothic Neo",sans-serif`;g.textBaseline='top';
@@ -202,11 +203,16 @@ function statusChips(r){const st=recStats(r);return[r.status==='done'?h('span',{
   st.bad?h('span',{class:'chip '+(st.open?'c-bad':'c-info'),text:st.open?`지적 ${st.bad} · 미조치 ${st.open}`:`지적 ${st.bad} · 조치완료`}):null,
   st.ph?h('span',{class:'chip c-mute',text:`사진 ${st.ph}`}):null];}
 
+/* ======================= AI 현장 사진대지 (ai.js · ai-core.js) ======================= */
+const AI=window.SIAiInit({h,icon,sel,armed,setStatus,download,Sec,S,processImage,pimg,delPhoto,viewPhoto,guard,P,rid,TODAY,menu:()=>renderMenu()});
+try{delete window.SIAiInit;}catch(e){}
+
 /* ======================= 화면 뼈대 ======================= */
-const route=()=>{const m=location.hash.match(/^#f-(t[0-9a-z]+)$/i);const t=m&&tplOf(m[1]);return t?{page:'tpl',tpl:t}:{page:'home'};};
+const route=()=>{if(location.hash==='#ai')return{page:'ai'};const m=location.hash.match(/^#f-(t[0-9a-z]+)$/i);const t=m&&tplOf(m[1]);return t?{page:'tpl',tpl:t}:{page:'home'};};
 function go(hash){if(location.hash===hash)refresh();else location.hash=hash;}
 function renderMenu(){const nav=$('menu');nav.replaceChildren();const r=route();
   nav.append(h('a',{href:'#home','aria-current':r.page==='home'?'page':null},icon('i-home'),h('span',{class:'t',text:'홈'})));
+  const un=AI.unconfirmed();nav.append(h('a',{href:'#ai','aria-current':r.page==='ai'?'page':null,title:'AI 현장 사진대지'},icon('i-camera'),h('span',{class:'t',text:'AI 현장 사진대지'}),un?h('span',{class:'badge',title:'확인 전 사진',text:un}):null));
   nav.append(h('div',{class:'grp',text:'점검 양식'}));
   for(const t of S.tpls){if(t.hidden)continue;const n=recsOf(t.id).filter(x=>x.status==='draft').length;
     nav.append(h('a',{href:'#f-'+t.id,'aria-current':r.tpl===t?'page':null,title:t.name},h('i',{class:'dotc',style:`background:${t.color}`}),h('span',{class:'t',text:t.name}),n?h('span',{class:'badge',title:'작성 중',text:n}):null));}
@@ -218,14 +224,16 @@ function renderChrome(){const r=route();
   const acts=[];
   if(r.page==='home'){$('topTitle').textContent=S.cfg.site||'건설현장 점검';$('topSub').textContent='양식을 골라 점검을 시작하세요. 사진은 휴대폰 카메라로 바로 찍어 넣을 수 있어요.';$('topIcon').setAttribute('href','#i-home');$('topIc').style.background='';
     acts.push(h('button',{class:'primary',onclick:openAdd},icon('i-plus'),'양식 추가'));}
+  else if(r.page==='ai'){$('topTitle').textContent='AI 현장 사진대지';$('topSub').textContent='사진을 찍으면 AI가 점검 글 초안을 쓰고, 담당자가 확인한 뒤 엑셀 증빙으로 저장합니다.';$('topIcon').setAttribute('href','#i-camera');$('topIc').style.background='#0891b2';
+    acts.push(h('button',{class:'primary',onclick:()=>AI.exportXlsx()},icon('i-doc'),'엑셀 저장'));}
   else{const t=r.tpl,rec=curRec(t);$('topTitle').textContent=t.name;$('topSub').textContent=[t.code,`점검 ${recsOf(t.id).length}건`,rec?`${rec.date} 기록 ${rec.status==='done'?'(완료)':'(작성 중)'}`:''].filter(Boolean).join(' · ');
     $('topIcon').setAttribute('href','#'+t.icon);$('topIc').style.background=t.color;
     acts.push(h('button',{class:'primary',onclick:()=>newRecord(t)},icon('i-plus'),'새 점검'));
     acts.push(h('button',{onclick:printNow},icon('i-print'),rec?'인쇄 / PDF':'빈 양식 인쇄'));}
   $('topActs').replaceChildren(...acts);}
 function refresh(){const a=document.activeElement;const fid=a&&a.id&&$('panes').contains(a)?a.id:null;
-  renderMenu();renderChrome();const r=route();$('mainBody').hidden=r.page==='home';$('home').hidden=r.page!=='home';
-  if(r.page==='home')renderHome($('home'));else{renderWork(r.tpl);renderPreviewOnly();}
+  renderMenu();renderChrome();const r=route();$('mainBody').hidden=r.page!=='tpl';$('home').hidden=r.page==='tpl';
+  if(r.page==='home')renderHome($('home'));else if(r.page==='ai')AI.render($('home'));else{renderWork(r.tpl);renderPreviewOnly();}
   if(fid){const n=$(fid);if(n)n.focus();}}
 function rerenderPane(){const y=window.scrollY;const r=route();if(r.page!=='tpl')return;renderWork(r.tpl);renderPreviewOnly();window.scrollTo(0,y);}
 window.addEventListener('hashchange',()=>{if(Sec.isOpen()){refresh();window.scrollTo(0,0);}});
@@ -625,7 +633,7 @@ $('fCfg').onsubmit=async e=>{e.preventDefault();$('dCfg').close();const c={site:
 function secMsg(t,bad){const m=$('secMsg');m.textContent=t||'';m.style.color=bad?'var(--bad)':'var(--ok)';}
 function clearPw(){['secOld','secNew','secNew2','secBkPw','secImpPw'].forEach(id=>{$(id).value='';});}
 $('btnSec').onclick=()=>{$('secIdle').value=String(Sec.idleMinutes());clearPw();secMsg('');
-  $('secWhere').textContent=(Sec.mode()==='fs'?`저장 폴더 "${Sec.folderName()}"`:'이 브라우저 안')+` · 양식 ${S.tpls.length}개 · 점검 기록 ${Object.keys(S.recs).length}건 (모두 AES-256 암호화)`;
+  $('secWhere').textContent=(Sec.mode()==='fs'?`저장 폴더 "${Sec.folderName()}"`:'이 브라우저 안')+` · 양식 ${S.tpls.length}개 · 점검 기록 ${Object.keys(S.recs).length}건 · AI 사진대지 ${AI.sheetCount()}건 (모두 AES-256 암호화)`;
   $('btnChangeDir').hidden=!Sec.hasFS;$('dSec').showModal();};
 $('secIdle').onchange=e=>{Sec.setIdle(e.target.value);secMsg(`${e.target.value}분 동안 조작이 없으면 자동으로 잠급니다.`);};
 $('btnLock').onclick=()=>Sec.lock();$('secLockNow').onclick=()=>Sec.lock();
@@ -637,9 +645,9 @@ $('secChange').onclick=async()=>{const o=$('secOld').value,n=$('secNew').value,n
 /* 백업 묶음: "SIBK" + JSON 길이(4) + JSON + [사진 id 길이(1) + id + 크기(4) + 바이트]… → 통째로 암호화 */
 const te=new TextEncoder(),td=new TextDecoder();
 async function packBackup(withPhotos){await flushAll();
-  const json=te.encode(JSON.stringify({app:'site-inspect',v:1,at:new Date().toISOString(),cfg:S.cfg,tpls:S.tpls,recs:Object.values(S.recs),photos:withPhotos}));
+  const json=te.encode(JSON.stringify({app:'site-inspect',v:1,at:new Date().toISOString(),cfg:S.cfg,tpls:S.tpls,recs:Object.values(S.recs),ai:AI.backup(),photos:withPhotos}));
   const parts=[te.encode('SIBK'),u32(json.length),json];let n=0;
-  if(withPhotos){const ids=new Set();for(const r of Object.values(S.recs))recPhotoIds(r).forEach(i=>ids.add(i));
+  if(withPhotos){const ids=new Set(AI.photoIds());for(const r of Object.values(S.recs))recPhotoIds(r).forEach(i=>ids.add(i));
     for(const id of ids){const b=await Sec.readBlob(P.photo(id)).catch(()=>null);if(!b)continue;const by=new Uint8Array(await b.arrayBuffer()),ib=te.encode(id);parts.push(new Uint8Array([ib.length]),ib,u32(by.length),by);n++;if(n%20===0)secMsg(`사진 묶는 중… ${n}/${ids.size}`);}}
   let len=0;for(const p of parts)len+=p.length;const out=new Uint8Array(len);let o=0;for(const p of parts){out.set(p,o);o+=p.length;}return out;
   function u32(x){const a=new Uint8Array(4);new DataView(a.buffer).setUint32(0,x);return a;}}
@@ -667,9 +675,9 @@ async function restore({data,photos}){
   // 새 자료를 먼저 다 쓰고 → 백업에 없는 예전 파일만 지움 (도중에 끊겨도 자료가 비지 않게)
   let i=0;for(const [id,by] of photos){await Sec.writeBlob(P.photo(id),new Blob([by]));if(++i%20===0)secMsg(`사진 복원 중… ${i}/${photos.size}`);}
   for(const r of recs)await Sec.writeJSON(P.rec(r.id),r);
-  await Sec.writeJSON(P.tpls,{items:tpls});await Sec.writeJSON(P.cfg,cfg);
+  await Sec.writeJSON(P.tpls,{items:tpls});await Sec.writeJSON(P.cfg,cfg);const aiKeep=await AI.restore(data.ai);
   const keepR=new Set(recs.map(r=>P.rec(r.id)));for(const p of await Sec.list('점검기록'))if(!keepR.has(p))await Sec.remove(p);
-  if(data.photos){const keepP=new Set();recs.forEach(r=>recPhotoIds(r).forEach(id=>keepP.add(P.photo(id))));for(const p of await Sec.list('사진'))if(!keepP.has(p))await Sec.remove(p);}
+  if(data.photos){const keepP=new Set(aiKeep.map(id=>P.photo(id)));recs.forEach(r=>recPhotoIds(r).forEach(id=>keepP.add(P.photo(id))));for(const p of await Sec.list('사진'))if(!keepP.has(p))await Sec.remove(p);}
   URLS.clear();URLOK.forEach(u=>URL.revokeObjectURL(u));URLOK.clear();S.cur={};
   await loadAll();refresh();}
 $('btnChangeDir').onclick=async()=>{try{await flushAll();await Sec.pickFolder();location.reload();}catch(e){if(e.name!=='AbortError')secMsg('폴더를 바꾸지 못했습니다.',1);}};
