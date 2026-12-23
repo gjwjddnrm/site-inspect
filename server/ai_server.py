@@ -285,6 +285,9 @@ def make_handler(*, client, model, codes, limits, allow_origin=""):
             if path not in ("/api/analyze", "/api/ping"):
                 self._json(404, {"ok": False, "error": "없는 주소입니다."})
                 return
+            if client is None:
+                self._json(503, {"ok": False, "error": "이 서버는 화면만 켜져 있습니다(API 키 없음). AI 설정에서 '내 AI 앱에 직접 보내기'를 쓰세요."})
+                return
             idx = check_code(self.headers.get("Authorization"), codes)
             if idx is None:
                 self._json(401, {"ok": False, "error": "팀 접속 코드가 맞지 않습니다."})
@@ -322,15 +325,15 @@ def make_handler(*, client, model, codes, limits, allow_origin=""):
 
 
 def main():
-    import anthropic
-
-    codes = [c.strip() for c in os.environ.get("TEAM_CODES", "").split(",") if c.strip()]
-    if not codes or any(len(c) < 10 for c in codes):
-        raise SystemExit("TEAM_CODES 환경변수에 10자 이상 팀 접속 코드를 넣으세요.")
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise SystemExit("ANTHROPIC_API_KEY 환경변수가 없습니다.")
-    client = anthropic.Anthropic(max_retries=0, timeout=120.0)   # 규칙 7: 자동 재호출 없음
     model = os.environ.get("AI_MODEL", "claude-opus-5-6")
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        import anthropic
+        codes = [c.strip() for c in os.environ.get("TEAM_CODES", "").split(",") if c.strip()]
+        if not codes or any(len(c) < 10 for c in codes):
+            raise SystemExit("TEAM_CODES 환경변수에 10자 이상 팀 접속 코드를 넣으세요.")
+        client = anthropic.Anthropic(max_retries=0, timeout=120.0)   # 규칙 7: 자동 재호출 없음
+    else:   # API 키 없음 → 화면만 (내 AI 앱 방식). /api 는 503
+        client, codes, model = None, [], "(없음, 화면만)"
     limits = Limits(int(os.environ.get("DAILY_LIMIT", "300")))
     port = int(os.environ.get("PORT", "8080"))
     host = os.environ.get("HOST", "127.0.0.1")
