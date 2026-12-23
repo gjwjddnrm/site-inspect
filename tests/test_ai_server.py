@@ -157,14 +157,23 @@ class Excel(unittest.TestCase):
         out = Path(tempfile.mkdtemp()) / "ev.xlsx"
         subprocess.run(["node", str(Path(__file__).parent / "test_ai_core.js"), str(out)], check=True, capture_output=True)
         wb = openpyxl.load_workbook(out)
-        self.assertEqual(wb.sheetnames, ["실적표", "사진대지", "예방점검 체크리스트", "지적사항 조치표", "AI 판별 결과"])
+        self.assertEqual(wb.sheetnames, ["1. 실적", "2. 사진대지", "3. 예방점검 체크리스트", "4. 지적사항 조치표", "5. AI 판별 결과"])
         self.assertEqual([ws.page_setup.orientation for ws in wb.worksheets], ["portrait", "portrait", "portrait", "landscape", "landscape"])
-        self.assertEqual(len(wb["실적표"]._images), 2)
-        self.assertEqual(len(wb["사진대지"]._images), 8)          # 확인된 사진만 (미확인 1장 제외)
-        ck = {r[1]: r[2] for r in wb["예방점검 체크리스트"].iter_rows(min_row=8, values_only=True) if r[1]}
-        self.assertIsNone(ck["컨테이너 소화기 압력 상태"])          # 규칙 3: 사진 없으면 빈칸
-        self.assertEqual(ck["화기 작업 구간 방화포 배치"], "지적")
-        ai = [r for r in wb["AI 판별 결과"].iter_rows(min_row=5, values_only=True) if r[0]]
+        s1 = wb["1. 실적"]                                          # 회사 양식(성과측정표) 칸 위치
+        self.assertEqual(s1["A1"].value, "'26년 12월 안전보건목표\n추진과제 증빙")
+        self.assertEqual((s1["B8"].value, s1["F8"].value), ("현장명", "을지로3-10 오피스"))
+        self.assertEqual(s1["B11"].value, "추진과제 4")
+        self.assertEqual([s1.cell(15, c).value for c in (2, 13)], ["1월", "12월"])
+        self.assertEqual(s1["M16"].value, "1/1")
+        self.assertEqual(len(s1._images), 1)
+        self.assertEqual(len(wb["2. 사진대지"]._images), 8)        # 확인된 사진만 (미확인 1장 제외), 한 쪽 5장 → 2쪽
+        self.assertEqual(wb["2. 사진대지"]["B2"].value, "사        진        대        지")
+        ws3 = wb["3. 예방점검 체크리스트"]
+        self.assertEqual(ws3["A1"].value, "12월 화재 위험 대비 점검 CHECK LIST (기계)")
+        ck = {r[1]: r[4] for r in ws3.iter_rows(min_row=5, values_only=True) if r[1]}
+        self.assertIsNone(ck["컨테이너 소화기 압력 상태 점검"])     # 규칙 3: 사진 없으면 빈칸
+        self.assertEqual(ck["화기 작업 구간 방화포 배치 점검"], "지적")
+        ai = [r for r in wb["5. AI 판별 결과"].iter_rows(min_row=5, values_only=True) if r[0]]
         self.assertEqual(ai[2][8], "미확인")
         self.assertIn("claude-opus-5-6", ai[1][1])
 

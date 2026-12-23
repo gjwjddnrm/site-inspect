@@ -36,7 +36,8 @@ function cleanCfg(o){const d=defCfg();if(!o||typeof o!=='object')return d;
   for(const t of TRADES){const g=o.items&&o.items[t];if(!g||!Array.isArray(g.items)){c.items[t]=d.items[t];continue;}
     c.items[t]={title:s(g.title,60)||d.items[t].title,items:g.items.filter(x=>x&&IID.test(x.id||'')).slice(0,80).map(x=>({id:x.id,name:s(x.name,80),off:!!x.off}))};}
   const T=o.texts&&typeof o.texts==='object'?o.texts:{};
-  for(const k of ['site','policy','goal','task','detail','target','owner','basis'])if(typeof T[k]==='string')c.texts[k]=T[k].slice(0,300);
+  for(const k of ['site','policy','goal','task','detail','target','owner','basis','goalNo','taskNo','detailNo'])if(typeof T[k]==='string')c.texts[k]=T[k].slice(0,300);
+  if(c.texts.basis==='월 1회 이상 현장 사진을 AI로 판별하고, 지적사항을 조치한 뒤 결과를 교육함')c.texts.basis=d.texts.basis;   // 예전 기본 문구 → 회사 양식 문구
   if(T.dept&&typeof T.dept==='object')for(const t of TRADES)if(typeof T.dept[t]==='string')c.texts.dept[t]=T.dept[t].slice(0,40);
   if(Array.isArray(T.roles))c.texts.roles=[0,1,2,3].map(i=>s(T.roles[i],12)||d.texts.roles[i]);
   return c;}
@@ -308,7 +309,7 @@ function settings(){
   const srv=h('input',{value:c.server,placeholder:'비우면 이 화면과 같은 주소',maxLength:120});
   const code=h('input',{type:'password',value:c.code,maxLength:200,autocomplete:'off'});
   const name=h('input',{value:c.name||S.cfg.inspector||'',maxLength:30});
-  const T=c.texts;const tx={};const tf=(k,l)=>{tx[k]=h('input',{value:T[k]||'',maxLength:300});return h('label',{class:'af'},h('span',{class:'lb',text:l}),tx[k]);};
+  const T=c.texts;const tx={};const tf=(k,l)=>{tx[k]=k==='basis'?h('textarea',{rows:2,maxLength:300}):h('input',{value:T[k]||'',maxLength:300});if(k==='basis')tx[k].value=T[k]||'';return h('label',{class:'af'},h('span',{class:'lb',text:l}),tx[k]);};
   const dept=h('input',{value:T.dept[tr]||'',maxLength:40});
   const list=h('div',{class:'itlist'});const titleIn=h('input',{maxLength:60});
   const draft=JSON.parse(JSON.stringify(c.items));
@@ -326,7 +327,7 @@ function settings(){
   const d=dlg('AI 설정',[
     h('label',{class:'af'},h('span',{class:'lb',text:'AI 사용 방식'}),modeSel),appBox,srvBox,
     h('label',{class:'af'},h('span',{class:'lb',text:'내 이름 (작성자·확인자로 기록)'}),name),
-    h('details',{},h('summary',{text:'엑셀 실적표 문구'}),tf('site','기본 현장명'),tf('policy','현장안전보건방침'),tf('goal','안전보건목표'),tf('task','추진과제'),tf('detail','세부항목'),tf('target','목표'),tf('owner','담당'),tf('basis','실시기준')),
+    h('details',{},h('summary',{text:'엑셀 실적표 문구'}),tf('site','기본 현장명'),tf('policy','현장안전보건방침'),tf('goal','안전보건목표'),tf('goalNo','안전보건목표 번호'),tf('task','추진과제'),tf('taskNo','추진과제 번호'),tf('detail','세부항목'),tf('detailNo','세부항목 번호'),tf('target','목표'),tf('owner','담당'),tf('basis','실시기준')),
     h('fieldset',{},h('legend',{text:'점검항목'}),h('label',{class:'af'},h('span',{class:'lb',text:'공종'}),trSel),h('label',{class:'af'},h('span',{class:'lb',text:'점검 제목'}),titleIn),h('label',{class:'af'},h('span',{class:'lb',text:'부서'}),dept),list,
       h('button',{type:'button',onclick:()=>{draft[tr].items.push({id:'x'+rid(),name:'',off:false});drawItems();list.lastChild.querySelector('input').focus();}},'+ 항목 추가'),
       c.consent?h('p',{class:'hint',text:`외부 AI 전송 동의: ${fmt(c.consent)}`}):null)],
@@ -353,9 +354,9 @@ async function build(sh,items){
   try{setStatus('엑셀 만드는 중…');const img={};
     for(const p of live(sh).filter(C.confirmed)){const b=await Sec.readBlob(P.photo(p.pid),'image/jpeg').catch(()=>null);if(b)img[p.pid]=new Uint8Array(await b.arrayBuffer());}
     const perf=C.monthly(Object.values(A.sheets).map(x=>({...x,photos:live(x)})),sh.site,sh.trade,sh.month);
-    const bytes=C.evidenceBook({sheet:sh,items,group:A.cfg.items[sh.trade].title,texts:A.cfg.texts,perf,img});
+    const bytes=C.evidenceBook({sheet:sh,items,group:A.cfg.items[sh.trade].title,texts:A.cfg.texts,owner:myName(),perf,img});
     const safe=x=>x.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,40);
-    download(`AI사진대지_${safe(sh.site)}_${sh.trade}_${sh.month.replace('-','')}.xlsx`,bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    download(`${sh.month.slice(2,4)}년${+sh.month.slice(5,7)}월_${safe(sh.site)}_${sh.trade}_안전보건목표_추진과제_성과측정표.xlsx`,bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     setStatus('엑셀 파일을 저장했습니다.',3000);}
   catch(e){console.error(e);setStatus('엑셀을 만들지 못했습니다: '+e.message,6000);}}
 
