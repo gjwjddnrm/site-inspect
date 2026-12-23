@@ -734,8 +734,14 @@ function gate(kind,note){
       busy(go_,false,'잠금 해제');pw.focus();}},
       h('input',{type:'text',name:'username',value:'SITE-INSPECT',autocomplete:'username',hidden:true}),h('label',null,'비밀번호',pw),go_);
     const forgot=h('button',{type:'button',class:'link'},'비밀번호를 잊었어요');forgot.onclick=()=>gate('forgot');
-    box.append(brand,h('h2',null,'잠금 해제'),h('p',null,Sec.mode()==='fs'?`저장 폴더: ${Sec.folderName()}`:'이 브라우저 안에 저장된 자료'),f,msg,h('p',{class:'gforgot'},forgot),foot);
+    const other=Sec.mode()==='fs'?h('button',{type:'button',class:'link'},'다른 폴더 고르기'):null;if(other)other.onclick=async()=>{try{await Sec.pickFolder();afterFolder();}catch(e){}};
+    box.append(brand,h('h2',null,'잠금 해제'),h('p',null,Sec.mode()==='fs'?`저장 폴더: ${Sec.folderName()}`:'이 브라우저 안에 저장된 자료'),f,msg,h('p',{class:'gforgot'},other,other?' · ':null,forgot),foot);
     setTimeout(()=>pw.focus(),50);return;}
+  if(kind==='foreign'){const b=h('button',{class:'primary'},'새 빈 폴더 고르기');
+    b.onclick=async()=>{try{await Sec.pickFolder();afterFolder();}catch(e){if(e.name!=='AbortError')msg.textContent='폴더에 쓰기 권한을 받지 못했습니다. 다시 눌러 주세요.';}};
+    box.append(brand,h('h2',null,'다른 프로그램의 폴더예요'),h('p',null,`고른 폴더 "${Sec.folderName()}"에는 다른 프로그램(예: 공사 관리 플랫폼)의 암호화 자료가 들어 있어요. 섞이지 않도록 이 폴더는 쓰지 않습니다. 그 자료는 건드리지 않았어요.`),
+      h('ol',null,h('li',null,'폴더 고르는 화면에서 ',h('b',null,'새 폴더 만들기'),'로 ',h('code',null,'현장점검'),' 같은 빈 폴더를 만드세요.'),h('li',null,'그 빈 폴더를 고르고 ',h('b',null,'허용'),'을 누르세요.')),
+      h('div',{class:'btns'},b),msg,foot);return;}
   if(kind==='forgot'){const back=h('button',{class:'sub'},'돌아가기');back.onclick=()=>gate('unlock');const btns=h('div',{class:'btns'});
     if(Sec.hasFS){const nb=h('button',{class:'primary'},'다른 빈 폴더로 새로 시작');nb.onclick=async()=>{try{await Sec.pickFolder();location.reload();}catch(e){}};btns.append(nb);}
     btns.append(back);
@@ -744,7 +750,7 @@ function gate(kind,note){
         h('li',null,'암호화 백업(.sibak)이 있으면 새로 시작한 뒤 [보안 설정 → 백업 가져오기]에서 ',h('b',null,'백업할 때의 비밀번호'),'로 되살릴 수 있습니다.'),
         h('li',null,Sec.hasFS?'새로 시작하려면 다른 빈 폴더를 고르고 새 비밀번호를 정하세요.':'휴대폰에서 새로 시작하려면 브라우저 설정에서 이 사이트 데이터를 지워야 합니다. (지우면 되돌릴 수 없어요)')),btns,foot);return;}
 }
-async function afterFolder(){if(!(await Sec.tabReady())){gate('tab');return;}gate(await Sec.hasMeta()?'unlock':'setup');}
+async function afterFolder(){if(Sec.mode()==='fs'&&await Sec.foreignMeta()){gate('foreign');return;}if(!(await Sec.tabReady())){gate('tab');return;}gate(await Sec.hasMeta()?'unlock':'setup');}
 async function enter(){try{await loadAll();}catch(e){setStatus(e.message);}$('gate').hidden=true;refresh();}
 async function boot(){
   if(!Sec||!Sec.supported){gate('unsupported');return;}

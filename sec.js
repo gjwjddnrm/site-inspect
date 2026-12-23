@@ -165,6 +165,9 @@
   }
 
   async function hasMeta(){ return !!(await getMeta()); }
+  /* 이 폴더의 잠금 정보가 다른 프로그램(예: 공사 관리 플랫폼) 것이면 true — 남의 폴더에 섞어 쓰지 않기 위해 */
+  async function foreignMeta(){ var b = await physRead(META); if(!b) return false;
+    try{ var m = JSON.parse(td.decode(b)); return !!(m && typeof m === "object" && m.app !== "site-inspect"); }catch(e){ return false; } }
   async function setup(pw){
     var bad = pwProblem(pw); if(bad) throw new Error(bad);
     if(await getMeta()) throw new Error("이 폴더에는 이미 비밀번호가 설정되어 있어요.");
@@ -283,7 +286,7 @@
     mode: function(){ return mode; }, folderName: function(){ return dir ? dir.name : ""; },
     isOpen: function(){ return !!KEY; },
     connect: connect, reconnect: reconnect, pickFolder: pickFolder,
-    hasMeta: hasMeta, setup: setup, unlock: unlock, lock: lock, changePassword: changePassword,
+    hasMeta: hasMeta, foreignMeta: foreignMeta, setup: setup, unlock: unlock, lock: lock, changePassword: changePassword,
     pwProblem: pwProblem, waitSeconds: waitSeconds, minLength: MIN_PW,
     readJSON: readJSON, writeJSON: writeJSON, readBlob: readBlob, writeBlob: writeBlob, remove: remove, list: list,
     exportBackup: exportBackup, importBackup: importBackup, usage: usage,
