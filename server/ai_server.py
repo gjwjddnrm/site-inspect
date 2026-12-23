@@ -18,6 +18,7 @@
   PORT               기본 8080
   HOST               기본 127.0.0.1 (이 PC 안에서만 받음 — 터널이 https로 연결). 클라우드에서는 0.0.0.0
   ALLOW_ORIGIN       화면을 다른 주소에서 올릴 때만 (예: https://xxx.github.io)
+  AUTO_UPDATE_MIN    git으로 받은 폴더면 몇 분마다 새 버전을 받을지, 기본 30. 0이면 끔
 """
 from __future__ import annotations
 
@@ -26,6 +27,8 @@ import hmac
 import json
 import os
 import re
+import shutil
+import subprocess
 import threading
 import time
 from datetime import datetime, timezone
@@ -324,6 +327,42 @@ def make_handler(*, client, model, codes, limits, allow_origin=""):
     return H
 
 
+def git_pull(root: Path) -> str:
+    """GitHub에서 새 버전 받기 (빨리감기만 — 이 PC에서 고친 파일이 있으면 받지 않음).
+    돌려주는 값: 'updated' | 'same' | 'skip' | 'error: …'"""
+    git = shutil.which("git")
+    if not git or not (root / ".git").exists():
+        return "skip"
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}   # 백그라운드에서 로그인 창 안 띄움
+    def run(*a):
+        return subprocess.run([git, "-C", str(root), *a], env=env, capture_output=True, text=True, timeout=120)
+    try:
+        before = run("rev-parse", "HEAD").stdout.strip()
+        r = run("pull", "--ff-only", "-q")
+        if r.returncode:
+            return "error: " + (r.stderr.strip().splitlines() or ["git pull 실패"])[-1][:200]
+        return "updated" if run("rev-parse", "HEAD").stdout.strip() != before else "same"
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"error: {e}"
+
+
+def auto_update(root: Path, minutes: float, stop: threading.Event | None = None):
+    """몇 분마다 새 버전 받기. 화면 파일은 요청마다 디스크에서 읽으므로 바로 반영됨.
+    서버 파일(ai_server.py)이 바뀐 경우만 창을 다시 켜야 함 — 안내만 하고 계속 돎."""
+    me = Path(__file__).resolve()
+    start = me.stat().st_mtime
+    stop = stop or threading.Event()
+    while not stop.wait(minutes * 60):
+        r = git_pull(root)
+        stamp = datetime.now().strftime("%m-%d %H:%M")
+        if r == "updated":
+            print(f"{stamp} 새 버전을 받았습니다. 휴대폰은 새로고침하면 바로 적용됩니다.", flush=True)
+            if me.stat().st_mtime != start:
+                print(f"{stamp} ※ 서버 파일도 바뀌었습니다. 이 창을 닫고 start-windows.bat 을 다시 켜 주세요.", flush=True)
+        elif r.startswith("error"):
+            print(f"{stamp} 새 버전 받기 실패 (다음에 다시 시도): {r[7:]}", flush=True)
+
+
 def main():
     model = os.environ.get("AI_MODEL", "claude-opus-5-6")
     if os.environ.get("ANTHROPIC_API_KEY"):
@@ -340,6 +379,10 @@ def main():
     h = make_handler(client=client, model=model, codes=codes, limits=limits,
                      allow_origin=os.environ.get("ALLOW_ORIGIN", ""))
     print(f"AI 중계 서버 시작: http://{host}:{port}  모델 {model}  (사진·결과는 저장하지 않음)", flush=True)
+    every = float(os.environ.get("AUTO_UPDATE_MIN", "30") or 0)
+    if every > 0 and (ROOT / ".git").exists() and shutil.which("git"):
+        threading.Thread(target=auto_update, args=(ROOT, every), daemon=True).start()
+        print(f"자동 업데이트 켜짐: {every:g}분마다 GitHub에서 새 버전을 받습니다.", flush=True)
     ThreadingHTTPServer((host, port), h).serve_forever()
 
 

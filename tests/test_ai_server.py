@@ -178,5 +178,29 @@ class Excel(unittest.TestCase):
         self.assertIn("claude-opus-5-6", ai[1][1])
 
 
+class AutoUpdate(unittest.TestCase):
+    """자동 업데이트: GitHub 대신 이 PC의 빈 저장소로 확인"""
+    def test_git_pull(self):
+        import subprocess
+        import tempfile
+        t = Path(tempfile.mkdtemp())
+        g = lambda *a, cwd=None: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
+        g("init", "-q", "--bare", str(t / "hub.git"))
+        g("clone", "-q", str(t / "hub.git"), str(t / "dev"))
+        for k, v in (("user.email", "t@t"), ("user.name", "t")):
+            g("config", k, v, cwd=t / "dev")
+        (t / "dev" / "a.txt").write_text("1")
+        g("add", ".", cwd=t / "dev"); g("commit", "-qm", "1", cwd=t / "dev"); g("push", "-q", "origin", "HEAD", cwd=t / "dev")
+        g("clone", "-q", str(t / "hub.git"), str(t / "pc"))
+        self.assertEqual(srv.git_pull(t / "pc"), "same")
+        (t / "dev" / "a.txt").write_text("2")
+        g("commit", "-qam", "2", cwd=t / "dev"); g("push", "-q", "origin", "HEAD", cwd=t / "dev")
+        self.assertEqual(srv.git_pull(t / "pc"), "updated")
+        self.assertEqual((t / "pc" / "a.txt").read_text(), "2")
+        self.assertEqual(srv.git_pull(t), "skip")                 # git 폴더가 아니면 건드리지 않음
+        (t / "hub.git").rename(t / "gone.git")
+        self.assertTrue(srv.git_pull(t / "pc").startswith("error"))  # 못 받아도 서버는 계속
+
+
 if __name__ == "__main__":
     unittest.main()
