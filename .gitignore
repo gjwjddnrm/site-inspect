@@ -3,5 +3,3 @@
 *.pdf
 보안정보.json
 __pycache__/
-web/
-site-inspect-web.zip

@@ -142,10 +142,4 @@ build.py     스크립트 SHA-384 지문 다시 계산 + innerHTML/eval 사용 �
 기본 양식을 추가하려면 `app.js`의 `PRESETS` 목록에 항목을 하나 넣으면 됩니다.
 
 ## 배포
-**Cloudflare Pages (무료, PC 없이 24시간)** — 추천
-1. `python3 make_web.py` → `site-inspect-web.zip` (프로그램 파일 5개 + 보안 헤더 `_headers`만 들어감)
-2. dash.cloudflare.com → Workers & Pages → Create → Pages → **Upload assets** → 프로젝트 이름(예: `site-check-7k2`) → zip 업로드 → Deploy
-3. 주소: `https://프로젝트이름.pages.dev`. 고칠 때는 같은 프로젝트에서 **Create new deployment**로 새 zip을 올림
-- 현장 자료·백업·PDF는 절대 올리지 마세요. zip에는 들어가지 않습니다.
-
 GitHub Pages: Settings → Pages → Branch `main` / `(root)`. (휴대폰 카메라·암호화 기능은 https 주소에서만 동작)
