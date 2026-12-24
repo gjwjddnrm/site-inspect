@@ -105,7 +105,7 @@ ANTHROPIC_API_KEY=... TEAM_CODES=우리팀-접속코드-2026 python3 server/ai_s
 4. **비밀 넣기**: Worker → Settings → Variables and Secrets → Add → 종류 **Secret**
    - `GEMINI_API_KEY` = 1번 키
    - `TEAM_CODES` = 팀 접속 코드 (10자 이상, 여러 개면 쉼표)
-5. Worker 주소(`https://site-inspect-ai.계정이름.workers.dev`)를 `ai.js`의 `DEFAULT_SERVER`와 `index.html` CSP의 `connect-src`에 넣고 `python build.py` → 올리기.
+5. Worker 주소(지금: `https://site-inspect-ai.gjwjddrm.workers.dev`)를 `ai.js`의 `DEFAULT_SERVER`와 `index.html` CSP의 `connect-src`에 넣고 `python build.py` → 올리기.
 6. 직원: [AI 설정] → AI 사용 방식 **AI 자동** → 팀 접속 코드 입력 → [연결 확인] → 저장.
 
 ### (선택) 회사 PC에서 서버 켜기 (Windows) — 'AI 서버 자동' 방식을 쓸 때만

@@ -29,8 +29,9 @@ const AIS={
   기타:{web:'',tip:'쓰는 AI에 대화를 학습에 쓰는 설정이 있으면 꺼 두세요.'}};
 const aiLabel=()=>A.cfg.ai==='기타'?(A.cfg.aiName||'내 AI'):A.cfg.ai;
 /* 팀 AI 중계 기본 주소 (Cloudflare Worker, Gemini). 설정의 서버 주소를 비우면 이 주소 */
-const DEFAULT_SERVER='';
-const srvBase=()=>A.cfg.server||DEFAULT_SERVER;
+const DEFAULT_SERVER='https://site-inspect-ai.gjwjddrm.workers.dev';
+const ON_PAGES=/\.github\.io$/.test(location.hostname);   // 회사 PC 서버에서 열면 비운 주소 = 같은 주소
+const srvBase=()=>A.cfg.server||(ON_PAGES?DEFAULT_SERVER:'');
 const PROVIDERS={'Google Gemini':{name:'Google Gemini',keep:'무료 사용분은 Google이 사진과 글을 서비스 개선(AI 학습)에 쓰고, 사람이 검토할 수 있습니다.'},
   'Anthropic Claude':{name:'Anthropic사의 Claude',keep:'Anthropic은 정책에 따라 최대 30일 보관할 수 있고, 학습에는 쓰지 않습니다.'}};
 const prov=()=>PROVIDERS[A.cfg.provider]||PROVIDERS['Google Gemini'];
@@ -320,7 +321,7 @@ function settings(){
   const aiName=h('input',{value:c.aiName,maxLength:20,placeholder:'예: Copilot, 뤼튼',hidden:c.ai!=='기타','aria-label':'AI 이름'});
   const aiSel=sel(Object.keys(AIS).map(k=>[k,k==='기타'?'기타 (이름 직접 입력)':k]),c.ai,v=>{aiName.hidden=v!=='기타';},{'aria-label':'내가 쓰는 AI'});
   const appBox=h('label',{class:'af',hidden:c.mode==='server'},h('span',{class:'lb',text:'내가 쓰는 AI (기기마다 따로 저장)'}),h('div',{class:'flex'},aiSel,aiName));
-  const srv=h('input',{value:c.server,placeholder:DEFAULT_SERVER?'비우면 팀 기본 중계 주소':'비우면 이 화면과 같은 주소',maxLength:120});
+  const srv=h('input',{value:c.server,placeholder:ON_PAGES?'비우면 팀 기본 중계 주소':'비우면 이 화면과 같은 주소',maxLength:120});
   const code=h('input',{type:'password',value:c.code,maxLength:200,autocomplete:'off'});
   const name=h('input',{value:c.name||S.cfg.inspector||'',maxLength:30});
   const T=c.texts;const tx={};const tf=(k,l)=>{tx[k]=k==='basis'?h('textarea',{rows:2,maxLength:300}):h('input',{value:T[k]||'',maxLength:300});if(k==='basis')tx[k].value=T[k]||'';return h('label',{class:'af'},h('span',{class:'lb',text:l}),tx[k]);};
@@ -334,7 +335,7 @@ function settings(){
   drawItems();
   const ping=h('button',{type:'button',onclick:async()=>{msg.textContent='연결 확인 중…';
     const base=srv.value.trim().replace(/\/+$/,'');if(base&&!/^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(base)){msg.textContent='서버 주소는 https://주소 모양이어야 합니다.';return;}
-    try{const r=await fetch((base||DEFAULT_SERVER)+'/api/ping',{method:'POST',credentials:'omit',headers:{'Authorization':'Bearer '+code.value.trim()}});const j=await r.json().catch(()=>null);
+    try{const r=await fetch((base||(ON_PAGES?DEFAULT_SERVER:''))+'/api/ping',{method:'POST',credentials:'omit',headers:{'Authorization':'Bearer '+code.value.trim()}});const j=await r.json().catch(()=>null);
       if(r.ok&&j&&PROVIDERS[j.provider])c.provider=j.provider;
       msg.textContent=r.ok&&j&&j.ok?`연결됨 (${PROVIDERS[j.provider]?j.provider+' · ':''}모델 ${String(j.model||'').slice(0,40)})`:(j&&typeof j.error==='string'?j.error.slice(0,120):`연결 실패 (${r.status})`);}
     catch(e){msg.textContent='서버에 연결하지 못했습니다.';}}},'연결 확인');
