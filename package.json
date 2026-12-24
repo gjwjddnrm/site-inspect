@@ -1,0 +1,8 @@
+{
+  "name": "site-inspect-ai",
+  "private": true,
+  "description": "팀 AI 중계 (Cloudflare Workers) — Claude 또는 Gemini",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
+  }
+}

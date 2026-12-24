@@ -1,16 +1,20 @@
-/* 건설현장 점검 플랫폼 — Gemini 중계 (Cloudflare Workers, 무료)
-   하는 일: 점검 화면이 보낸 사진 1장을 Google Gemini에 보내고, 검사한 결과(JSON)만 돌려줌.
+/* 건설현장 점검 플랫폼 — 팀 AI 중계 (Cloudflare Workers)
+   하는 일: 점검 화면이 보낸 사진 1장을 Claude(유료) 또는 Google Gemini(무료)에 보내고, 검사한 결과(JSON)만 돌려줌.
+   ANTHROPIC_API_KEY 가 있으면 Claude, 없으면 Gemini.
    지키는 것
    - 사진·결과를 어디에도 저장하지 않음 (KV·로그 없음, 메모리에서만 쓰고 버림)
    - API 키는 Cloudflare '비밀(Secret)'에만. 화면(브라우저)으로 보내지 않음
    - 팀 접속 코드가 맞는 요청만, 정해진 주소(ALLOW_ORIGIN)의 화면에서만 받음
    - AI가 실패해도 자동으로 다시 부르지 않음
    설정 (Workers → 이 Worker → 설정 → 변수 및 비밀)
-     GEMINI_API_KEY  (비밀, 필수) aistudio.google.com 에서 만든 키
+     ANTHROPIC_API_KEY (비밀) platform.claude.com 에서 만든 키 → Claude 사용 (사용한 만큼 요금)
+     CLAUDE_MODEL    (선택) 기본 claude-opus-5-6
+     GEMINI_API_KEY  (비밀) aistudio.google.com 에서 만든 키 → ANTHROPIC_API_KEY 가 없을 때 Gemini 사용
      TEAM_CODES      (비밀, 필수) 팀 접속 코드, 쉼표로 여러 개, 각 10자 이상
      GEMINI_MODEL    (선택) 기본 gemini-flash-latest
      ALLOW_ORIGIN    (선택) 기본 https://gjwjddnrm.github.io
    질문 글(PROMPT)은 server/ai_server.py · ai-core.js 와 같아야 합니다 (tests/test_worker.mjs 로 확인). */
+import Anthropic from '@anthropic-ai/sdk';
 const TRADES=['기계','전기','건축','토목','안전'],STATUSES=['ok','bad','chk'];
 const ITEM_ID=/^[0-9a-z]{1,24}$/,B64=/^[A-Za-z0-9+/]+={0,2}$/;
 const MAX_BODY=9*1024*1024;
@@ -97,6 +101,38 @@ export async function analyze(env,{trade,items,img},fetchFn=fetch){
   let raw;try{raw=JSON.parse(text);}catch(e){throw new Bad(502,'AI 응답을 읽지 못했습니다. 직접 입력하거나 \'다시 쓰기\'를 눌러 주세요.');}
   return{result:cleanResult(raw,new Set(items.map(x=>x[0]))),model:s(j.modelVersion,60)||model,provider:'Google Gemini',at:new Date().toISOString().slice(0,19)+'Z'};}
 
+/* ---------- Claude ---------- */
+const CSCHEMA={type:'object',properties:{text:{type:'string'},status:{type:'string',enum:STATUSES},issue:{type:'string'},action:{type:'string'},
+  place:{type:'string'},item:{type:'string'},full:{type:'boolean'},trade:{type:'string'}},
+  required:['text','status','issue','action','place','item','full','trade'],additionalProperties:false};
+const claudeModel=env=>env.CLAUDE_MODEL||'claude-opus-5-6';
+export async function analyzeClaude(env,{trade,items,img},fetchFn){
+  /* 규칙 7: 자동 재호출 없음(maxRetries 0). Cloudflare 100초 제한 전에 끝냄 */
+  const client=new Anthropic({apiKey:env.ANTHROPIC_API_KEY,maxRetries:0,timeout:85000,...(fetchFn?{fetch:fetchFn}:{})});
+  const again=' 직접 입력하거나 나중에 \'다시 쓰기\'를 눌러 주세요.';
+  let resp;
+  try{resp=await client.beta.messages.create({
+      model:claudeModel(env),max_tokens:16000,
+      betas:['server-side-fallback-2026-07-01'],fallbacks:'default',
+      output_config:{effort:'medium',format:{type:'json_schema',schema:CSCHEMA}},
+      messages:[{role:'user',content:[
+        {type:'image',source:{type:'base64',media_type:'image/jpeg',data:img}},
+        {type:'text',text:buildPrompt(trade,items)}]}]});}
+  catch(e){
+    if(e instanceof Anthropic.RateLimitError)throw new Bad(502,'Claude 사용량이 잠시 많습니다. 조금 뒤 \'다시 쓰기\'를 눌러 주세요.');
+    if(e instanceof Anthropic.AuthenticationError)throw new Bad(502,'Claude API 키가 올바르지 않습니다 (Cloudflare 비밀 ANTHROPIC_API_KEY 확인).');
+    if(e instanceof Anthropic.APIConnectionTimeoutError)throw new Bad(502,'Claude 응답이 너무 늦습니다.'+again);
+    if(e instanceof Anthropic.APIConnectionError)throw new Bad(502,'AI 서버에 연결하지 못했습니다.'+again);
+    if(e instanceof Anthropic.APIError){const m=s(e.error&&e.error.error&&e.error.error.message,160);
+      const credit=/credit|balance|billing/i.test(m)?' — Claude 크레딧(충전 금액)이 부족합니다.':'';
+      throw new Bad(502,`AI 서버 오류(${e.status}${m?': '+m:''})${credit}.`+again);}
+    throw new Bad(502,'AI 서버에 연결하지 못했습니다.'+again);}
+  if(resp.stop_reason==='refusal')throw new Bad(502,'AI가 이 사진의 분석을 거절했습니다. 직접 입력해 주세요.');
+  if(resp.stop_reason!=='end_turn')throw new Bad(502,'AI가 답을 끝내지 못했습니다.'+again);
+  const t=[...(resp.content||[])].reverse().find(b=>b&&b.type==='text');
+  let raw;try{raw=JSON.parse(t?t.text:'');}catch(e){throw new Bad(502,'AI 응답을 읽지 못했습니다.'+again);}
+  return{result:cleanResult(raw,new Set(items.map(x=>x[0]))),model:s(resp.model,60)||claudeModel(env),provider:'Anthropic Claude',at:new Date().toISOString().slice(0,19)+'Z'};}
+
 export default{async fetch(req,env){
   const origin=env.ALLOW_ORIGIN||'https://gjwjddnrm.github.io';
   const head={'Access-Control-Allow-Origin':origin,'Vary':'Origin','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
@@ -106,13 +142,14 @@ export default{async fetch(req,env){
   if(req.method!=='POST'||!['/api/analyze','/api/ping'].includes(path))return out(404,{ok:false,error:'없는 주소입니다.'});
   if(req.headers.get('Origin')!==origin)return out(403,{ok:false,error:'허용되지 않은 화면 주소입니다.'});
   const codes=String(env.TEAM_CODES||'').split(',').map(x=>x.trim()).filter(Boolean);
-  if(!env.GEMINI_API_KEY||!codes.length||codes.some(c=>c.length<10))return out(503,{ok:false,error:'중계 설정이 덜 되었습니다 (GEMINI_API_KEY · TEAM_CODES).'});
+  const claude=!!env.ANTHROPIC_API_KEY;
+  if(!(claude||env.GEMINI_API_KEY)||!codes.length||codes.some(c=>c.length<10))return out(503,{ok:false,error:'중계 설정이 덜 되었습니다 (ANTHROPIC_API_KEY 또는 GEMINI_API_KEY · TEAM_CODES).'});
   const idx=checkCode(req.headers.get('Authorization'),codes);
   if(idx<0)return out(401,{ok:false,error:'팀 접속 코드가 맞지 않습니다.'});
-  if(path==='/api/ping')return out(200,{ok:true,model:env.GEMINI_MODEL||'gemini-flash-latest',provider:'Google Gemini'});
+  if(path==='/api/ping')return out(200,claude?{ok:true,model:claudeModel(env),provider:'Anthropic Claude'}:{ok:true,model:env.GEMINI_MODEL||'gemini-flash-latest',provider:'Google Gemini'});
   if(Number(req.headers.get('Content-Length')||0)>MAX_BODY)return out(413,{ok:false,error:'사진이 너무 큽니다.'});
   try{const data=await req.json().catch(()=>{throw new Bad(400,'요청 형식이 올바르지 않습니다.');});
     const q=parseBody(data);
     if(tooFast(idx))return out(429,{ok:false,error:'너무 빠르게 요청했습니다. 1분 뒤 다시 시도하세요.'});
-    return out(200,{ok:true,...await analyze(env,q)});}
+    return out(200,{ok:true,...await (claude?analyzeClaude(env,q):analyze(env,q))});}
   catch(e){return out(e instanceof Bad?e.code:500,{ok:false,error:e instanceof Bad?e.message:'중계 오류'});}}};

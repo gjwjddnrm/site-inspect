@@ -93,7 +93,7 @@ ANTHROPIC_API_KEY=... TEAM_CODES=우리팀-접속코드-2026 python3 server/ai_s
 - 기본 모델(Claude Opus 5.6)은 Anthropic 쪽 데이터 보관(30일) 설정이 필요합니다. 거절 응답이 오면 서버가 자동으로 다른 모델로 한 번 넘깁니다(fallback).
 - 화면을 GitHub Pages 등 다른 주소에 올릴 때만: 서버에 `ALLOW_ORIGIN=https://화면주소`, `python build.py --ai-origin https://서버주소`로 화면 보안 설정(CSP)에 서버 주소를 넣고, **AI 설정 → 서버 주소**에 서버 주소를 넣습니다.
 
-### AI 자동 — 팀 AI 중계 (Gemini, Cloudflare Workers 무료)
+### AI 자동 — 팀 AI 중계 (Gemini 무료 또는 Claude 유료, Cloudflare Workers)
 사진을 찍으면 AI 글이 자동으로 채워지고, 담당자는 [확인]만 누릅니다. 회사 PC를 켜 둘 필요가 없습니다.
 중계 프로그램은 `worker/gemini-worker.mjs` 한 파일입니다. 사진·결과를 저장하지 않고, **API 키는 Cloudflare 비밀(Secret)에만** 둡니다.
 
@@ -106,6 +106,15 @@ ANTHROPIC_API_KEY=... TEAM_CODES=우리팀-접속코드-2026 python3 server/ai_s
    - `TEAM_CODES` = 팀 접속 코드 (10자 이상, 여러 개면 쉼표)
 5. Worker 주소(지금: `https://site-inspect-ai.gjwjddrm.workers.dev`)를 `ai.js`의 `DEFAULT_SERVER`와 `index.html` CSP의 `connect-src`에 넣고 `python build.py` → 올리기.
 6. 직원: [AI 설정] → AI 사용 방식 **AI 자동** → 팀 접속 코드 입력 → [연결 확인] → 저장.
+
+### Claude로 바꾸기 (유료, 사용한 만큼)
+같은 중계(Cloudflare Worker)에 Claude 키를 넣으면 Gemini 대신 Claude가 씁니다. 화면·직원 설정은 그대로입니다.
+1. https://platform.claude.com 가입 → **Billing**에서 크레딧 충전 (예: 5~10달러) → **API Keys**에서 키 만들기
+2. Cloudflare → Worker `site-inspect-ai` → 설정 → 변수 및 비밀 → **비밀** `ANTHROPIC_API_KEY` 추가 (키는 여기에만, 채팅·코드에 넣지 않음)
+3. (선택) `CLAUDE_MODEL` — 기본 `claude-opus-5-6`
+4. 점검 화면 AI 설정 → 연결 확인 → "연결됨 (Anthropic Claude …)" 확인. 동의 문구가 Claude용으로 바뀝니다.
+
+Claude 키를 지우면 다시 Gemini로 돌아갑니다. Claude Opus 5.6은 Anthropic의 30일 보관 정책이 적용되고, 학습에는 쓰지 않습니다.
 
 ### (선택) 회사 PC에서 서버 켜기 (Windows) — 'AI 서버 자동' 방식을 쓸 때만
 평소에는 필요 없습니다. 위 GitHub Pages 주소 + '내 AI 앱에 직접 보내기' 방식이면 서버 없이 됩니다.

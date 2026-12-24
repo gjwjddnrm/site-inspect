@@ -28,7 +28,7 @@ const AIS={
   Gemini:{web:'https://gemini.google.com/app',tip:'Gemini의 활동 기록(대화를 저장해 학습·개선에 쓰는 설정)을 꺼 두세요.'},
   기타:{web:'',tip:'쓰는 AI에 대화를 학습에 쓰는 설정이 있으면 꺼 두세요.'}};
 const aiLabel=()=>A.cfg.ai==='기타'?(A.cfg.aiName||'내 AI'):A.cfg.ai;
-/* 팀 AI 중계 기본 주소 (Cloudflare Worker, Gemini). 설정의 서버 주소를 비우면 이 주소 */
+/* 팀 AI 중계 기본 주소 (Cloudflare Worker, Claude 또는 Gemini). 설정의 서버 주소를 비우면 이 주소 */
 const DEFAULT_SERVER='https://site-inspect-ai.gjwjddrm.workers.dev';
 const ON_PAGES=/\.github\.io$/.test(location.hostname);   // 회사 PC 서버에서 열면 비운 주소 = 같은 주소
 const srvBase=()=>A.cfg.server||(ON_PAGES?DEFAULT_SERVER:'');
@@ -130,7 +130,11 @@ function analyze(sh,p,rewrite){
     try{applyAi(sh,p,await callAi(sh.trade,p.pid),rewrite);}catch(e){p.aiErr=e.message||'AI 분석에 실패했습니다.';}   // 규칙 7: 사진은 그대로, 자동 재시도 없음
     finally{A.busy.delete(p.pid);saveSheet(sh);X.menu();if(A.sheets[sh.id]&&sh.photos.includes(p))updateCard(p,true);}});
   return A.q;}
+/* 중계가 지금 어떤 AI(Claude·Gemini)를 쓰는지 페이지를 연 뒤 한 번 확인 → 동의 문구를 그 AI에 맞춤 */
+async function syncProv(){try{const r=await fetch(srvBase()+'/api/ping',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Authorization':'Bearer '+A.cfg.code}});
+  const j=await r.json().catch(()=>null);if(j&&j.ok&&PROVIDERS[j.provider]&&j.provider!==A.cfg.provider){A.cfg.provider=j.provider;saveCfg();}}catch(e){}}
 function askAi(sh,list,rewrite){
+  if(A.cfg.mode==='server'&&!A.provOk){A.provOk=true;syncProv().finally(()=>askAi(sh,list,rewrite));return;}
   if(!A.cfg.consent||A.cfg.consentMode!==modeKey()){consent(ok=>{if(ok)askAi(sh,list,rewrite);});return;}
   if(A.cfg.mode==='app'){appDlg(sh,list,rewrite);return;}
   if(!A.cfg.code){setStatus('AI 설정에서 팀 접속 코드를 넣으면 AI가 글을 씁니다. 지금은 직접 입력하세요.',6000);return;}
@@ -320,7 +324,7 @@ function actView(sh){
 /* ---------- 설정 화면 (서버·이름·문구·점검항목) ---------- */
 function settings(){
   const c=A.cfg;let tr=A.cur.trade;const msg=h('p',{class:'hint',role:'status'});
-  const modeSel=sel([['app','내 AI 앱에 직접 보내기 (추가 비용 없음)'],['server','AI 자동 — 팀 AI 중계 (Gemini, 팀 접속 코드 필요)']],c.mode,v=>{srvBox.hidden=v!=='server';appBox.hidden=v==='server';});
+  const modeSel=sel([['app','내 AI 앱에 직접 보내기 (추가 비용 없음)'],['server','AI 자동 — 팀 AI 중계 (Claude 또는 Gemini, 팀 접속 코드 필요)']],c.mode,v=>{srvBox.hidden=v!=='server';appBox.hidden=v==='server';});
   const aiName=h('input',{value:c.aiName,maxLength:20,placeholder:'예: Copilot, 뤼튼',hidden:c.ai!=='기타','aria-label':'AI 이름'});
   const aiSel=sel(Object.keys(AIS).map(k=>[k,k==='기타'?'기타 (이름 직접 입력)':k]),c.ai,v=>{aiName.hidden=v!=='기타';},{'aria-label':'내가 쓰는 AI'});
   const appBox=h('label',{class:'af',hidden:c.mode==='server'},h('span',{class:'lb',text:'내가 쓰는 AI (기기마다 따로 저장)'}),h('div',{class:'flex'},aiSel,aiName));

@@ -53,4 +53,21 @@ await t('사고 수준 낮춤 · 모르는 모델이면 설정 없이 · 늦으�
   const real=globalThis.setTimeout;globalThis.setTimeout=(f,ms)=>real(f,ms>=40000?10:ms);   // 40초를 짧게
   try{const out=await W.analyze(env,q,slow);assert.strictEqual(out.model,'gemini-8-flash');assert.deepStrictEqual(seen,['gemini-flash-latest','gemini-8-flash']);}
   finally{globalThis.setTimeout=real;}});
+await t('Claude: 키가 있으면 Claude로 · 요청 모양 · 오류 문구 · 재시도 없음',async()=>{
+  const ce={...env,ANTHROPIC_API_KEY:'sk-test-key'};const q=W.parseBody({trade:'기계',items,image:jpg});
+  const ans={id:'m',type:'message',role:'assistant',model:'claude-opus-5-6',stop_reason:'end_turn',content:[{type:'thinking',thinking:''},{type:'text',text:JSON.stringify({text:'배관 양호',status:'ok',issue:'',action:'',place:'B1',item:items[0].id,full:true,trade:'기계',x:1})}],usage:{input_tokens:1,output_tokens:1}};
+  let got,calls=0;const f=async(u,o)=>{calls++;got={u:String(u),h:new Headers(o.headers),b:JSON.parse(o.body)};return new Response(JSON.stringify(ans),{headers:{'content-type':'application/json'}});};
+  const out=await W.analyzeClaude(ce,q,f);
+  assert.ok(got.u.startsWith('https://api.anthropic.com/v1/messages'));assert.ok((got.h.get('x-api-key')||got.h.get('authorization')||'').includes('sk-test-key'));assert.ok((got.h.get('anthropic-beta')||'').includes('server-side-fallback'));
+  assert.ok(!got.u.includes('sk-test'));assert.strictEqual(got.b.model,'claude-opus-5-6');
+  assert.strictEqual(got.b.messages[0].content[0].source.media_type,'image/jpeg');assert.strictEqual(got.b.output_config.format.type,'json_schema');
+  assert.strictEqual(got.b.messages[0].content[1].text,W.buildPrompt('기계',q.items));
+  assert.strictEqual(out.provider,'Anthropic Claude');assert.strictEqual(out.result.text,'배관 양호');assert.strictEqual(out.result.status,'ok');
+  for(const [code,body,want] of [[429,{type:'error',error:{type:'rate_limit_error',message:'x'}},'사용량'],[401,{type:'error',error:{type:'authentication_error',message:'bad key'}},'API 키'],
+      [400,{type:'error',error:{type:'invalid_request_error',message:'Your credit balance is too low'}},'크레딧'],[529,{type:'error',error:{type:'overloaded_error',message:'Overloaded'}},'529']]){
+    calls=0;await assert.rejects(W.analyzeClaude(ce,q,async()=>{calls++;return new Response(JSON.stringify(body),{status:code,headers:{'content-type':'application/json'}});}),e=>e.message.includes(want));
+    assert.strictEqual(calls,1);}
+  await assert.rejects(W.analyzeClaude(ce,q,async()=>new Response(JSON.stringify({...ans,stop_reason:'refusal'}),{headers:{'content-type':'application/json'}})),/거절/);
+  const r=await W.default.fetch(new Request('https://x/api/ping',{method:'POST',headers:{Origin:'https://gjwjddnrm.github.io',Authorization:'Bearer '+env.TEAM_CODES.split(',')[0]}}),ce);
+  assert.strictEqual((await r.json()).provider,'Anthropic Claude');});
 console.log(`\n${n} worker tests passed`);
