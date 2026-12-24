@@ -4,3 +4,7 @@ name = "site-inspect-ai"
 main = "worker/gemini-worker.mjs"
 compatibility_date = "2026-12-01"
 workers_dev = true
+
+# Gemini API는 일부 지역에서 오는 요청을 거절함("User location is not supported") → 중계를 미국 서버에서 실행
+[placement]
+region = "gcp:us-central1"
