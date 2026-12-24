@@ -111,10 +111,10 @@ ANTHROPIC_API_KEY=... TEAM_CODES=우리팀-접속코드-2026 python3 server/ai_s
 같은 중계(Cloudflare Worker)에 Claude 키를 넣으면 Gemini 대신 Claude가 씁니다. 화면·직원 설정은 그대로입니다.
 1. https://platform.claude.com 가입 → **Billing**에서 크레딧 충전 (예: 5~10달러) → **API Keys**에서 키 만들기
 2. Cloudflare → Worker `site-inspect-ai` → 설정 → 변수 및 비밀 → **비밀** `ANTHROPIC_API_KEY` 추가 (키는 여기에만, 채팅·코드에 넣지 않음)
-3. (선택) `CLAUDE_MODEL` — 기본 `claude-opus-5-6`
+3. (선택) `CLAUDE_MODEL` — 기본 `claude-sonnet-5-6` (더 정확하게: `claude-opus-5-6`, 단가 2배). 자동 배포 때 지워지지 않게 유형은 **비밀**로
 4. 점검 화면 AI 설정 → 연결 확인 → "연결됨 (Anthropic Claude …)" 확인. 동의 문구가 Claude용으로 바뀝니다.
 
-Claude 키를 지우면 다시 Gemini로 돌아갑니다. Claude Opus 5.6은 Anthropic의 30일 보관 정책이 적용되고, 학습에는 쓰지 않습니다.
+Claude 키를 지우면 다시 Gemini로 돌아갑니다. Anthropic은 정책에 따라 사진과 글을 최대 30일 보관할 수 있고, 학습에는 쓰지 않습니다.
 
 ### (선택) 회사 PC에서 서버 켜기 (Windows) — 'AI 서버 자동' 방식을 쓸 때만
 평소에는 필요 없습니다. 위 GitHub Pages 주소 + '내 AI 앱에 직접 보내기' 방식이면 서버 없이 됩니다.

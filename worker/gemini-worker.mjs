@@ -8,7 +8,7 @@
    - AI가 실패해도 자동으로 다시 부르지 않음
    설정 (Workers → 이 Worker → 설정 → 변수 및 비밀)
      ANTHROPIC_API_KEY (비밀) platform.claude.com 에서 만든 키 → Claude 사용 (사용한 만큼 요금)
-     CLAUDE_MODEL    (선택) 기본 claude-opus-5-6
+     CLAUDE_MODEL    (선택) 기본 claude-sonnet-5-6
      GEMINI_API_KEY  (비밀) aistudio.google.com 에서 만든 키 → ANTHROPIC_API_KEY 가 없을 때 Gemini 사용
      TEAM_CODES      (비밀, 필수) 팀 접속 코드, 쉼표로 여러 개, 각 10자 이상
      GEMINI_MODEL    (선택) 기본 gemini-flash-latest
@@ -105,7 +105,7 @@ export async function analyze(env,{trade,items,img},fetchFn=fetch){
 const CSCHEMA={type:'object',properties:{text:{type:'string'},status:{type:'string',enum:STATUSES},issue:{type:'string'},action:{type:'string'},
   place:{type:'string'},item:{type:'string'},full:{type:'boolean'},trade:{type:'string'}},
   required:['text','status','issue','action','place','item','full','trade'],additionalProperties:false};
-const claudeModel=env=>env.CLAUDE_MODEL||'claude-opus-5-6';
+const claudeModel=env=>env.CLAUDE_MODEL||'claude-sonnet-5-6';
 export async function analyzeClaude(env,{trade,items,img},fetchFn){
   /* 규칙 7: 자동 재호출 없음(maxRetries 0). Cloudflare 100초 제한 전에 끝냄 */
   const client=new Anthropic({apiKey:env.ANTHROPIC_API_KEY,maxRetries:0,timeout:85000,...(fetchFn?{fetch:fetchFn}:{})});
