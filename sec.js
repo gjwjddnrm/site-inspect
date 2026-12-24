@@ -22,7 +22,10 @@
   var TAB_LOCK = "site-inspect-tab";
   var te = new TextEncoder(), td = new TextDecoder();
   var subtle = window.crypto && window.crypto.subtle;
-  var hasFS = "showDirectoryPicker" in window;
+  var canFS = "showDirectoryPicker" in window;
+  /* 휴대폰(앱 안 브라우저 포함)은 폴더 쓰기 권한이 불안정 → 폴더 대신 이 기기 브라우저 안에 암호화 저장 */
+  var MOBILE = navigator.userAgentData ? !!navigator.userAgentData.mobile : /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  var hasFS = canFS && !MOBILE;
 
   var KEY = null;            // 메모리에만 있는 자료 키 (추출 불가)
   var mode = "none";         // "fs" = 내 PC 폴더, "idb" = 브라우저 내부(폴더 기능이 없는 브라우저)
@@ -101,8 +104,9 @@
   /* ---------------- 저장 폴더 연결 ---------------- */
   async function connect(){
     if(!subtle) return "unsupported";
+    var hd = canFS ? await IDB.get("dirHandle").catch(function(){ return null; }) : null;
+    if(MOBILE && hd) hasFS = true;          // 예전에 휴대폰에서 폴더를 골라 쓰던 경우는 그대로
     if(!hasFS){ mode = "idb"; persist(); return "ready"; }
-    var hd = await IDB.get("dirHandle").catch(function(){ return null; });
     if(!hd) return "nofolder";
     dir = hd;
     if(await hd.queryPermission({ mode:"readwrite" }) === "granted"){ mode = "fs"; return "ready"; }
@@ -282,7 +286,7 @@
   window.addEventListener("beforeunload", function(e){ if(!locking && pending > 0){ e.preventDefault(); e.returnValue = ""; } });
 
   window.SSec = Object.freeze({
-    supported: !!subtle, hasFS: hasFS,
+    supported: !!subtle, get hasFS(){ return hasFS; },
     mode: function(){ return mode; }, folderName: function(){ return dir ? dir.name : ""; },
     isOpen: function(){ return !!KEY; },
     connect: connect, reconnect: reconnect, pickFolder: pickFolder,
