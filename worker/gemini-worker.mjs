@@ -54,7 +54,13 @@ export async function flashModels(env,fetchFn=fetch){
     return(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')&&/flash/i.test(m.name)&&!/image|tts|audio|live|embed|thinking-exp|native/i.test(m.name))
       .map(m=>String(m.name).replace(/^models\//,'')).sort((a,b)=>(/preview|exp/.test(a)-/preview|exp/.test(b))||b.localeCompare(a,'en',{numeric:true}));}
   catch(e){return[];}}
-const why=async r=>{try{const j=await r.json();return s(j&&j.error&&j.error.message,140);}catch(e){return'';}};
+/* Google 오류 이유: 한도 오류(429)면 모델·한도·기다릴 시간만 짧게 (키·사진 정보 없음) */
+const why=async r=>{try{const j=await r.json(),e=(j&&j.error)||{};const d=Array.isArray(e.details)?e.details:[];
+    const q=(d.find(x=>x&&Array.isArray(x.violations))||{}).violations||[],v=q[0]||{},wait=(d.find(x=>x&&x.retryDelay)||{}).retryDelay;
+    if(v.quotaId||v.quotaValue!=null){const m=(v.quotaDimensions&&v.quotaDimensions.model)||'';
+      const kind=/PerDay/i.test(v.quotaId||'')?'하루':/PerMinute/i.test(v.quotaId||'')?'분당':'';
+      return s(`${m?m+' · ':''}${String(v.quotaValue)==='0'?'무료 한도 0(유료 전용)':`${kind} 한도 ${v.quotaValue??'?'}`}${wait?` · ${String(wait).replace(/s$/,'')}초 뒤 가능`:''}`,140);}
+    return s(e.message,140);}catch(x){return'';}};
 
 export async function analyze(env,{trade,items,img},fetchFn=fetch){
   const first=env.GEMINI_MODEL||'gemini-flash-latest';
@@ -69,8 +75,8 @@ export async function analyze(env,{trade,items,img},fetchFn=fetch){
       for(const m of (await flashModels(env,fetchFn)).filter(x=>!tried.includes(x)).slice(0,2)){tried.push(m);model=m;r=await call(m);
         if(![404,429,500,503].includes(r.status))break;last=`${r.status} ${await why(r)}`;}}}
   catch(e){throw new Bad(502,'AI 서버에 연결하지 못했습니다. 직접 입력하거나 나중에 \'다시 쓰기\'를 눌러 주세요.');}
-  if(r.status===429)throw new Bad(502,'Gemini 무료 사용량이 찼습니다. 1분쯤 뒤(또는 내일) \'다시 쓰기\'를 눌러 주세요.');
-  if(r.status===503||r.status===500)throw new Bad(502,'Gemini가 지금 바쁩니다. 잠시 뒤 \'다시 쓰기\'를 눌러 주세요.');
+  if([429,500,503].includes(r.status)){const w=last||`${r.status} ${await why(r)}`;const info=s(`${w}${tried.length>1?` (시도: ${tried.join(', ')})`:''}`,300);
+    throw new Bad(502,(r.status===429?'Gemini 무료 사용량이 찼습니다. 1분쯤 뒤(또는 내일) \'다시 쓰기\'를 눌러 주세요.':'Gemini가 지금 바쁩니다. 잠시 뒤 \'다시 쓰기\'를 눌러 주세요.')+(info?` [${info}]`:''));}
   if(!r.ok){const w=await why(r);throw new Bad(502,`AI 서버 오류(${r.status}${w?': '+w:''}). 직접 입력하거나 나중에 '다시 쓰기'를 눌러 주세요.`);}
   const j=await r.json().catch(()=>null);
   if(!j)throw new Bad(502,'AI 응답을 읽지 못했습니다.');

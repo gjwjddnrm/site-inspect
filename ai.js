@@ -13,7 +13,7 @@
 window.SIAiInit=function(X){
 const {h,icon,sel,armed,setStatus,download,Sec,S,processImage,pimg,delPhoto,viewPhoto,guard,P,rid,TODAY}=X;
 const C=window.SIAiCore;const {TRADES,ST,RES}=C;
-const A={cfg:null,sheets:{},cur:{site:'',month:TODAY.slice(0,7),trade:'기계'},tab:'photos',busy:new Set(),q:Promise.resolve(),timers:new Map(),undo:null};
+const A={cfg:null,sheets:{},cur:{site:'',month:TODAY.slice(0,7),trade:'기계'},tab:'photos',busy:new Set(),q:Promise.resolve(),timers:new Map(),undo:null,lastCall:0};
 const PATH={cfg:'AI/설정',sheet:id=>`AI/사진대지/${id}`};
 const RID=/^\d{8}-[0-9a-z]{6,20}$/,IID=/^[0-9a-z]{1,24}$/,YM=/^\d{4}-(0[1-9]|1[0-2])$/,DATE=/^\d{4}-\d{2}-\d{2}$/;
 const s=(v,n)=>typeof v==='string'?v.slice(0,n):'';
@@ -114,16 +114,19 @@ async function callAi(trade,pid){
   catch(e){throw new Error(e.name==='AbortError'?'AI 응답이 너무 늦습니다.':'AI 서버에 연결하지 못했습니다.');}
   finally{clearTimeout(tm);}
   let j=null;try{j=await r.json();}catch(e){}
-  if(!r.ok||!j||!j.ok)throw new Error((j&&typeof j.error==='string'?j.error:`AI 서버 오류(${r.status})`).slice(0,200));
+  if(!r.ok||!j||!j.ok)throw new Error((j&&typeof j.error==='string'?j.error:`AI 서버 오류(${r.status})`).slice(0,400));
   if(PROVIDERS[j.provider]&&j.provider!==A.cfg.provider){A.cfg.provider=j.provider;saveCfg();}
   const res=C.cleanAi(j.result,new Set(items.map(x=>x.id)));if(!res)throw new Error('AI 응답 모양이 올바르지 않습니다.');   // 규칙 5 (브라우저에서도 다시 검사)
   return{...res,at:s(j.at,40)||nowIso(),model:s(j.model,60)};}
 function applyAi(sh,p,ai,rewrite){
   p.ai=ai;p.aiErr='';                                // 규칙 2: AI 원본은 여기서만 바뀜 (처음 분석 · 다시 쓰기)
   if(rewrite||!p.edited)Object.assign(p,{text:ai.text,status:ai.status,issue:ai.issue,action:ai.action,place:ai.place,item:ai.item,full:ai.full,edited:false,conf:null});}
+const GAP_MS=7000;
 function analyze(sh,p,rewrite){
   if(A.busy.has(p.pid))return A.q;A.busy.add(p.pid);p.aiErr='';updateCard(p);
   A.q=A.q.then(async()=>{
+    if((A.cfg.provider||'Google Gemini')==='Google Gemini'){const gap=GAP_MS-(Date.now()-A.lastCall);if(gap>0)await new Promise(r=>setTimeout(r,gap));}   // 무료 분당 한도를 넘지 않게 한 장씩 간격
+    A.lastCall=Date.now();
     try{applyAi(sh,p,await callAi(sh.trade,p.pid),rewrite);}catch(e){p.aiErr=e.message||'AI 분석에 실패했습니다.';}   // 규칙 7: 사진은 그대로, 자동 재시도 없음
     finally{A.busy.delete(p.pid);saveSheet(sh);X.menu();if(A.sheets[sh.id]&&sh.photos.includes(p))updateCard(p,true);}});
   return A.q;}
