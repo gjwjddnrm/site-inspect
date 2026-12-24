@@ -64,19 +64,28 @@ const why=async r=>{try{const j=await r.json(),e=(j&&j.error)||{};const d=Array.
 
 export async function analyze(env,{trade,items,img},fetchFn=fetch){
   const first=env.GEMINI_MODEL||'gemini-flash-latest';
-  const cfg={responseMimeType:'application/json',responseSchema:SCHEMA,temperature:0.2};
+  /* 사진 설명은 깊이 생각할 일이 아님 → 낮은 사고 수준 (모델이 이 설정을 모르면 설정 없이 한 번 더) */
+  const cfg=think=>({responseMimeType:'application/json',responseSchema:SCHEMA,temperature:0.2,...(think?{thinkingConfig:{thinkingLevel:'low'}}:{})});
   /* 사진(base64)을 다시 직렬화하지 않고 이어 붙임 — 위에서 base64 글자만 있는지 검사함 */
-  const body='{"contents":[{"role":"user","parts":[{"inline_data":{"mime_type":"image/jpeg","data":"'+img+'"}},'+JSON.stringify({text:buildPrompt(trade,items)})+']}],"generationConfig":'+JSON.stringify(cfg)+'}';
-  const call=m=>fetchFn(`${API}models/${encodeURIComponent(m)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body});
+  const body=think=>'{"contents":[{"role":"user","parts":[{"inline_data":{"mime_type":"image/jpeg","data":"'+img+'"}},'+JSON.stringify({text:buildPrompt(trade,items)})+']}],"generationConfig":'+JSON.stringify(cfg(think))+'}';
+  /* Cloudflare는 100초 넘으면 끊음(524) → 모델 하나 40초, 전체 90초 */
+  const end=Date.now()+90000;
+  const post=async(m,think)=>{const left=end-Date.now();if(left<5000)throw new Bad(502,'Gemini 응답이 너무 늦습니다. 잠시 뒤 \'다시 쓰기\'를 눌러 주세요.');
+    const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),Math.min(40000,left));
+    try{return await fetchFn(`${API}models/${encodeURIComponent(m)}:generateContent`,{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:body(think)});}
+    catch(e){if(e instanceof Bad)throw e;if(e&&e.name==='AbortError')return new Response(JSON.stringify({error:{message:'40초 안에 답 없음'}}),{status:504});throw e;}
+    finally{clearTimeout(tm);}};
+  const call=async m=>{const r=await post(m,true);if(r.status!==400)return r;
+    const t=await r.clone().text().catch(()=>'');return /thinking/i.test(t)?post(m,false):r;};
   let r,model=first,tried=[first],last='';
   try{r=await call(first);
     /* 모델이 없음(404)·바쁨(503)·그 모델 한도 참(429) → 쓸 수 있는 다른 Flash 모델로 최대 2번 (같은 모델 재시도는 안 함) */
-    if([404,429,500,503].includes(r.status)){last=`${r.status} ${await why(r)}`;
+    if([404,429,500,503,504].includes(r.status)){last=`${r.status} ${await why(r)}`;
       for(const m of (await flashModels(env,fetchFn)).filter(x=>!tried.includes(x)).slice(0,2)){tried.push(m);model=m;r=await call(m);
-        if(![404,429,500,503].includes(r.status))break;last=`${r.status} ${await why(r)}`;}}}
-  catch(e){throw new Bad(502,'AI 서버에 연결하지 못했습니다. 직접 입력하거나 나중에 \'다시 쓰기\'를 눌러 주세요.');}
-  if([429,500,503].includes(r.status)){const w=last||`${r.status} ${await why(r)}`;const info=s(`${w}${tried.length>1?` (시도: ${tried.join(', ')})`:''}`,300);
-    throw new Bad(502,(r.status===429?'Gemini 무료 사용량이 찼습니다. 1분쯤 뒤(또는 내일) \'다시 쓰기\'를 눌러 주세요.':'Gemini가 지금 바쁩니다. 잠시 뒤 \'다시 쓰기\'를 눌러 주세요.')+(info?` [${info}]`:''));}
+        if(![404,429,500,503,504].includes(r.status))break;last=`${r.status} ${await why(r)}`;}}}
+  catch(e){if(e instanceof Bad)throw e;throw new Bad(502,'AI 서버에 연결하지 못했습니다. 직접 입력하거나 나중에 \'다시 쓰기\'를 눌러 주세요.');}
+  if([429,500,503,504].includes(r.status)){const w=last||`${r.status} ${await why(r)}`;const info=s(`${w}${tried.length>1?` (시도: ${tried.join(', ')})`:''}`,300);
+    throw new Bad(502,(r.status===429?'Gemini 무료 사용량이 찼습니다. 1분쯤 뒤(또는 내일) \'다시 쓰기\'를 눌러 주세요.':r.status===504?'Gemini 응답이 너무 늦습니다. 잠시 뒤 \'다시 쓰기\'를 눌러 주세요.':'Gemini가 지금 바쁩니다. 잠시 뒤 \'다시 쓰기\'를 눌러 주세요.')+(info?` [${info}]`:''));}
   if(!r.ok){const w=await why(r);throw new Bad(502,`AI 서버 오류(${r.status}${w?': '+w:''}). 직접 입력하거나 나중에 '다시 쓰기'를 눌러 주세요.`);}
   const j=await r.json().catch(()=>null);
   if(!j)throw new Bad(502,'AI 응답을 읽지 못했습니다.');

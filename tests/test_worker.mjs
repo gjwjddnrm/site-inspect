@@ -41,4 +41,16 @@ await t('기본 모델이 없거나 바쁘면 쓸 수 있는 다른 Flash 모델
   const out=await W.analyze(env,q,fake);assert.deepStrictEqual(seen,['gemini-flash-latest','gemini-9-flash','gemini-8-flash']);assert.strictEqual(out.model,'gemini-8-flash');
   seen.length=0;await assert.rejects(W.analyze(env,q,async(url)=>url.includes('models?')?new Response(JSON.stringify(list)):(seen.push(1),new Response('{}',{status:503}))),/바쁩니다/);
   assert.strictEqual(seen.length,3);});
+await t('사고 수준 낮춤 · 모르는 모델이면 설정 없이 · 늦으면 다음 모델',async()=>{
+  const q=W.parseBody({trade:'기계',items,image:jpg});const bodies=[];
+  const ok=JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({text:'양호',status:'ok',issue:'',action:'',place:'',item:'',full:false,trade:''})}]}}]});
+  await W.analyze(env,q,async(u,o)=>{const b=JSON.parse(o.body);bodies.push(b.generationConfig.thinkingConfig);
+    return b.generationConfig.thinkingConfig?new Response(JSON.stringify({error:{message:'thinking_level is not supported'}}),{status:400}):new Response(ok);});
+  assert.deepStrictEqual(bodies,[{thinkingLevel:'low'},undefined]);
+  const list={models:[{name:'models/gemini-8-flash',supportedGenerationMethods:['generateContent']}]};const seen=[];
+  const slow=(u,o)=>new Promise((res,rej)=>{if(u.includes('models?'))return res(new Response(JSON.stringify(list)));const m=u.match(/models\/([^:]+):/)[1];seen.push(m);
+    if(m==='gemini-8-flash')return res(new Response(ok));o.signal.addEventListener('abort',()=>{const e=new Error('x');e.name='AbortError';rej(e);});});
+  const real=globalThis.setTimeout;globalThis.setTimeout=(f,ms)=>real(f,ms>=40000?10:ms);   // 40초를 짧게
+  try{const out=await W.analyze(env,q,slow);assert.strictEqual(out.model,'gemini-8-flash');assert.deepStrictEqual(seen,['gemini-flash-latest','gemini-8-flash']);}
+  finally{globalThis.setTimeout=real;}});
 console.log(`\n${n} worker tests passed`);
