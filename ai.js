@@ -322,7 +322,8 @@ function settings(){
   const aiSel=sel(Object.keys(AIS).map(k=>[k,k==='기타'?'기타 (이름 직접 입력)':k]),c.ai,v=>{aiName.hidden=v!=='기타';},{'aria-label':'내가 쓰는 AI'});
   const appBox=h('label',{class:'af',hidden:c.mode==='server'},h('span',{class:'lb',text:'내가 쓰는 AI (기기마다 따로 저장)'}),h('div',{class:'flex'},aiSel,aiName));
   const srv=h('input',{value:c.server,placeholder:ON_PAGES?'비우면 팀 기본 중계 주소':'비우면 이 화면과 같은 주소',maxLength:120});
-  const code=h('input',{type:'password',value:c.code,maxLength:200,autocomplete:'off'});
+  const code=h('input',{type:'password',value:c.code,maxLength:200,autocomplete:'new-password',spellcheck:false,'aria-label':'팀 접속 코드'});   // new-password: 브라우저가 저장된 비밀번호를 자동으로 채우지 않게
+  const show=h('button',{type:'button',onclick:()=>{const on=code.type==='password';code.type=on?'text':'password';show.textContent=on?'숨기기':'보기';}},'보기');
   const name=h('input',{value:c.name||S.cfg.inspector||'',maxLength:30});
   const T=c.texts;const tx={};const tf=(k,l)=>{tx[k]=k==='basis'?h('textarea',{rows:2,maxLength:300}):h('input',{value:T[k]||'',maxLength:300});if(k==='basis')tx[k].value=T[k]||'';return h('label',{class:'af'},h('span',{class:'lb',text:l}),tx[k]);};
   const dept=h('input',{value:T.dept[tr]||'',maxLength:40});
@@ -339,7 +340,7 @@ function settings(){
       if(r.ok&&j&&PROVIDERS[j.provider])c.provider=j.provider;
       msg.textContent=r.ok&&j&&j.ok?`연결됨 (${PROVIDERS[j.provider]?j.provider+' · ':''}모델 ${String(j.model||'').slice(0,40)})`:(j&&typeof j.error==='string'?j.error.slice(0,120):`연결 실패 (${r.status})`);}
     catch(e){msg.textContent='서버에 연결하지 못했습니다.';}}},'연결 확인');
-  const srvBox=h('fieldset',{hidden:c.mode!=='server'},h('legend',{text:'AI 서버'}),h('label',{class:'af'},h('span',{class:'lb',text:'서버 주소'}),srv),h('label',{class:'af'},h('span',{class:'lb',text:'팀 접속 코드'}),code),h('div',{class:'flex'},ping),msg);
+  const srvBox=h('fieldset',{hidden:c.mode!=='server'},h('legend',{text:'AI 서버'}),h('label',{class:'af'},h('span',{class:'lb',text:'서버 주소'}),srv),h('label',{class:'af'},h('span',{class:'lb',text:'팀 접속 코드'}),h('div',{class:'flex'},code,show)),h('div',{class:'flex'},ping),msg);
   const d=dlg('AI 설정',[
     h('label',{class:'af'},h('span',{class:'lb',text:'AI 사용 방식'}),modeSel),appBox,srvBox,
     h('label',{class:'af'},h('span',{class:'lb',text:'내 이름 (작성자·확인자로 기록)'}),name),
