@@ -100,8 +100,7 @@ ANTHROPIC_API_KEY=... TEAM_CODES=우리팀-접속코드-2026 python3 server/ai_s
 1. **Gemini API 키**: aistudio.google.com → Get API key → Create API key. (결제 등록 없이 무료 사용량 안에서 무료)
    - 무료 사용분은 Google이 사진·글을 서비스 개선에 쓰고 사람이 검토할 수 있습니다. 얼굴·이름표가 크게 나온 사진은 피하세요.
 2. **Cloudflare Worker 만들기**: dash.cloudflare.com 가입 → Workers & Pages → Create → Worker → 이름 `site-inspect-ai` → Deploy.
-3. **코드 넣기**: [Edit code] → 내용을 모두 지우고 `worker/gemini-worker.mjs` 내용을 붙여 넣기 → Deploy.
-   (GitHub에서 그 파일을 열고 오른쪽 위 **Copy raw file** 버튼으로 복사)
+3. **코드 연결 (자동 배포)**: Worker → Settings → Builds → Connect → GitHub `site-inspect` (main, 루트 `/`, 배포 명령 `npx wrangler deploy`). 이후 저장소에 올리면 자동 반영 (설정: `wrangler.toml`).
 4. **비밀 넣기**: Worker → Settings → Variables and Secrets → Add → 종류 **Secret**
    - `GEMINI_API_KEY` = 1번 키
    - `TEAM_CODES` = 팀 접속 코드 (10자 이상, 여러 개면 쉼표)
