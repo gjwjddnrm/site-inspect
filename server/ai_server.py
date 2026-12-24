@@ -187,7 +187,7 @@ def analyze(client, model, trade, items, img_b64):
     except ValueError:
         raise AIFailed("AI 응답을 읽지 못했습니다. 직접 입력하거나 '다시 쓰기'를 눌러 주세요.")
     result = clean_result(raw, {i for i, _ in items}, trade)
-    return {"result": result, "model": str(getattr(resp, "model", model) or model),
+    return {"result": result, "model": str(getattr(resp, "model", model) or model), "provider": "Anthropic Claude",
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
 
@@ -296,7 +296,7 @@ def make_handler(*, client, model, codes, limits, allow_origin=""):
                 self._json(401, {"ok": False, "error": "팀 접속 코드가 맞지 않습니다."})
                 return
             if path == "/api/ping":
-                self._json(200, {"ok": True, "model": model})
+                self._json(200, {"ok": True, "model": model, "provider": "Anthropic Claude"})
                 return
             try:
                 n = int(self.headers.get("Content-Length") or 0)

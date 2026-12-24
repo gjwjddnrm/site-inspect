@@ -28,11 +28,17 @@ const AIS={
   Gemini:{web:'https://gemini.google.com/app',tip:'Gemini의 활동 기록(대화를 저장해 학습·개선에 쓰는 설정)을 꺼 두세요.'},
   기타:{web:'',tip:'쓰는 AI에 대화를 학습에 쓰는 설정이 있으면 꺼 두세요.'}};
 const aiLabel=()=>A.cfg.ai==='기타'?(A.cfg.aiName||'내 AI'):A.cfg.ai;
-const modeKey=()=>A.cfg.mode==='server'?'server':'app:'+aiLabel();
+/* 팀 AI 중계 기본 주소 (Cloudflare Worker, Gemini). 설정의 서버 주소를 비우면 이 주소 */
+const DEFAULT_SERVER='';
+const srvBase=()=>A.cfg.server||DEFAULT_SERVER;
+const PROVIDERS={'Google Gemini':{name:'Google Gemini',keep:'무료 사용분은 Google이 사진과 글을 서비스 개선(AI 학습)에 쓰고, 사람이 검토할 수 있습니다.'},
+  'Anthropic Claude':{name:'Anthropic사의 Claude',keep:'Anthropic은 정책에 따라 최대 30일 보관할 수 있고, 학습에는 쓰지 않습니다.'}};
+const prov=()=>PROVIDERS[A.cfg.provider]||PROVIDERS['Google Gemini'];
+const modeKey=()=>A.cfg.mode==='server'?'server:'+(A.cfg.provider||'Google Gemini'):'app:'+aiLabel();
 function defCfg(){const items={};for(const t of TRADES){const d=C.DEFAULT_ITEMS[t];items[t]={title:d.title,items:d.items.map(x=>({id:x.id,name:x.name,off:false}))};}
   return{mode:'app',ai:'Claude',aiName:'',consent:'',consentMode:'',server:'',code:'',name:'',items,texts:JSON.parse(JSON.stringify(C.DEFAULT_TEXTS))};}
 function cleanCfg(o){const d=defCfg();if(!o||typeof o!=='object')return d;
-  const c={mode:o.mode==='server'?'server':'app',ai:AIS[o.ai]?o.ai:'Claude',aiName:s(o.aiName,20),consent:s(o.consent,40),consentMode:s(o.consentMode,60),server:/^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o.server||'')?o.server:'',code:s(o.code,200),name:s(o.name,30),items:{},texts:d.texts};
+  const c={mode:o.mode==='server'?'server':'app',ai:AIS[o.ai]?o.ai:'Claude',aiName:s(o.aiName,20),consent:s(o.consent,40),consentMode:s(o.consentMode,60),server:/^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o.server||'')?o.server:'',provider:PROVIDERS[o.provider]?o.provider:'',code:s(o.code,200),name:s(o.name,30),items:{},texts:d.texts};
   for(const t of TRADES){const g=o.items&&o.items[t];if(!g||!Array.isArray(g.items)){c.items[t]=d.items[t];continue;}
     c.items[t]={title:s(g.title,60)||d.items[t].title,items:g.items.filter(x=>x&&IID.test(x.id||'')).slice(0,80).map(x=>({id:x.id,name:s(x.name,80),off:!!x.off}))};}
   const T=o.texts&&typeof o.texts==='object'?o.texts:{};
@@ -102,12 +108,13 @@ async function callAi(trade,pid){
   const blob=await Sec.readBlob(P.photo(pid),'image/jpeg');if(!blob)throw new Error('사진 파일을 찾지 못했습니다.');
   const items=itemsOf(trade).filter(x=>!x.off&&x.name.trim()).map(x=>({id:x.id,name:x.name.trim()}));
   const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),150000);
-  let r;try{r=await fetch((A.cfg.server||'')+'/api/analyze',{method:'POST',signal:ctl.signal,credentials:'omit',referrerPolicy:'no-referrer',
+  let r;try{r=await fetch(srvBase()+'/api/analyze',{method:'POST',signal:ctl.signal,credentials:'omit',referrerPolicy:'no-referrer',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+A.cfg.code},body:JSON.stringify({trade,items,image:await blobB64(blob)})});}
   catch(e){throw new Error(e.name==='AbortError'?'AI 응답이 너무 늦습니다.':'AI 서버에 연결하지 못했습니다.');}
   finally{clearTimeout(tm);}
   let j=null;try{j=await r.json();}catch(e){}
   if(!r.ok||!j||!j.ok)throw new Error((j&&typeof j.error==='string'?j.error:`AI 서버 오류(${r.status})`).slice(0,200));
+  if(PROVIDERS[j.provider]&&j.provider!==A.cfg.provider){A.cfg.provider=j.provider;saveCfg();}
   const res=C.cleanAi(j.result,new Set(items.map(x=>x.id)));if(!res)throw new Error('AI 응답 모양이 올바르지 않습니다.');   // 규칙 5 (브라우저에서도 다시 검사)
   return{...res,at:s(j.at,40)||nowIso(),model:s(j.model,60)};}
 function applyAi(sh,p,ai,rewrite){
@@ -137,8 +144,8 @@ function consent(cb){let ok=false;
       h('li',{text:'AI 글은 초안입니다. 담당자가 확인한 것만 체크리스트·엑셀에 들어갑니다.'}))],
     [h('button',{value:'no',text:'AI 없이 직접 입력'}),h('button',{class:'primary',value:'yes',text:'알겠습니다',onclick:()=>{ok=true;}})])
   :dlg('사진이 외부 AI로 전송됩니다',[
-    h('p',{text:'AI가 글을 쓰려면 사진 1장씩을 외부 AI 서비스(Anthropic사의 Claude)로 보냅니다.'}),
-    h('ul',{},h('li',{text:'중계 서버는 사진과 결과를 저장하지 않습니다. Anthropic은 정책에 따라 최대 30일 보관할 수 있습니다.'}),
+    h('p',{text:`AI가 글을 쓰려면 사진 1장씩을 외부 AI 서비스(${prov().name})로 보냅니다.`}),
+    h('ul',{},h('li',{text:'팀 AI 중계는 사진과 결과를 저장하지 않습니다. '+prov().keep}),
       h('li',{text:'사람 얼굴이나 개인정보(이름표·차량번호 등)가 크게 나온 사진은 피해 주세요.'}),
       h('li',{text:'사진과 기록은 이 기기에만 암호화되어 저장되고, 이 기기의 비밀번호를 아는 사람(현장 담당자)만 볼 수 있습니다.'}),
       h('li',{text:'AI 글은 초안입니다. 담당자가 확인한 것만 체크리스트·엑셀에 들어갑니다.'}))],
@@ -229,7 +236,7 @@ function render(box){if(box)root=box;if(!root)return;cards.clear();const sh=curS
       A.cfg.mode==='app'?h('button',{type:'button',onclick:()=>{const x=curSheet(false);const l=live(x).filter(p=>!p.ai&&!p.conf);if(!l.length){setStatus('AI 글이 없는 사진이 없습니다.',2500);return;}askAi(x,l,false);}},`${aiLabel()}로 쓰기`):null,
       h('span',{class:'sp'}),h('button',{type:'button',onclick:settings},'AI 설정')),
     h('p',{class:'ainote',text:A.cfg.mode==='app'?`📷 AI 글은 내 ${aiLabel()} 앱에 사진을 보내 받습니다(추가 비용 없음). 사진과 기록은 이 기기에만 암호화되어 남습니다.`
-      :'📷 사진은 AI 분석을 위해 외부 AI(Anthropic Claude)로 전송됩니다. 사진과 기록은 이 기기에만 암호화되어 남습니다.'+(A.cfg.code?'':' · AI 설정에서 팀 접속 코드를 넣어야 AI가 글을 씁니다.')}),
+      :`📷 사진은 AI 분석을 위해 외부 AI(${prov().name})로 전송됩니다.`+' 사진과 기록은 이 기기에만 암호화되어 남습니다.'+(A.cfg.code?'':' · AI 설정에서 팀 접속 코드를 넣어야 AI가 글을 씁니다.')}),
     chips(sum));
   const tabs=h('div',{class:'tabs aitabs',role:'tablist'},...[['photos',`사진 ${sum.photos}`],['check','체크리스트'],['acts',`조치 ${sum.openActs||''}`.trim()]].map(([k,l])=>
     h('button',{type:'button',role:'tab','aria-selected':String(A.tab===k),onclick:()=>{A.tab=k;render();}},l)));
@@ -309,11 +316,11 @@ function actView(sh){
 /* ---------- 설정 화면 (서버·이름·문구·점검항목) ---------- */
 function settings(){
   const c=A.cfg;let tr=A.cur.trade;const msg=h('p',{class:'hint',role:'status'});
-  const modeSel=sel([['app','내 AI 앱에 직접 보내기 (추가 비용 없음)'],['server','AI 서버 자동 (API 크레딧 + 회사 PC 서버 주소에서만)']],c.mode,v=>{srvBox.hidden=v!=='server';appBox.hidden=v==='server';});
+  const modeSel=sel([['app','내 AI 앱에 직접 보내기 (추가 비용 없음)'],['server','AI 자동 — 팀 AI 중계 (Gemini, 팀 접속 코드 필요)']],c.mode,v=>{srvBox.hidden=v!=='server';appBox.hidden=v==='server';});
   const aiName=h('input',{value:c.aiName,maxLength:20,placeholder:'예: Copilot, 뤼튼',hidden:c.ai!=='기타','aria-label':'AI 이름'});
   const aiSel=sel(Object.keys(AIS).map(k=>[k,k==='기타'?'기타 (이름 직접 입력)':k]),c.ai,v=>{aiName.hidden=v!=='기타';},{'aria-label':'내가 쓰는 AI'});
   const appBox=h('label',{class:'af',hidden:c.mode==='server'},h('span',{class:'lb',text:'내가 쓰는 AI (기기마다 따로 저장)'}),h('div',{class:'flex'},aiSel,aiName));
-  const srv=h('input',{value:c.server,placeholder:'비우면 이 화면과 같은 주소',maxLength:120});
+  const srv=h('input',{value:c.server,placeholder:DEFAULT_SERVER?'비우면 팀 기본 중계 주소':'비우면 이 화면과 같은 주소',maxLength:120});
   const code=h('input',{type:'password',value:c.code,maxLength:200,autocomplete:'off'});
   const name=h('input',{value:c.name||S.cfg.inspector||'',maxLength:30});
   const T=c.texts;const tx={};const tf=(k,l)=>{tx[k]=k==='basis'?h('textarea',{rows:2,maxLength:300}):h('input',{value:T[k]||'',maxLength:300});if(k==='basis')tx[k].value=T[k]||'';return h('label',{class:'af'},h('span',{class:'lb',text:l}),tx[k]);};
@@ -327,8 +334,9 @@ function settings(){
   drawItems();
   const ping=h('button',{type:'button',onclick:async()=>{msg.textContent='연결 확인 중…';
     const base=srv.value.trim().replace(/\/+$/,'');if(base&&!/^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(base)){msg.textContent='서버 주소는 https://주소 모양이어야 합니다.';return;}
-    try{const r=await fetch(base+'/api/ping',{method:'POST',credentials:'omit',headers:{'Authorization':'Bearer '+code.value.trim()}});const j=await r.json().catch(()=>null);
-      msg.textContent=r.ok&&j&&j.ok?`연결됨 (모델 ${String(j.model||'').slice(0,40)})`:(j&&typeof j.error==='string'?j.error.slice(0,120):`연결 실패 (${r.status})`);}
+    try{const r=await fetch((base||DEFAULT_SERVER)+'/api/ping',{method:'POST',credentials:'omit',headers:{'Authorization':'Bearer '+code.value.trim()}});const j=await r.json().catch(()=>null);
+      if(r.ok&&j&&PROVIDERS[j.provider])c.provider=j.provider;
+      msg.textContent=r.ok&&j&&j.ok?`연결됨 (${PROVIDERS[j.provider]?j.provider+' · ':''}모델 ${String(j.model||'').slice(0,40)})`:(j&&typeof j.error==='string'?j.error.slice(0,120):`연결 실패 (${r.status})`);}
     catch(e){msg.textContent='서버에 연결하지 못했습니다.';}}},'연결 확인');
   const srvBox=h('fieldset',{hidden:c.mode!=='server'},h('legend',{text:'AI 서버'}),h('label',{class:'af'},h('span',{class:'lb',text:'서버 주소'}),srv),h('label',{class:'af'},h('span',{class:'lb',text:'팀 접속 코드'}),code),h('div',{class:'flex'},ping),msg);
   const d=dlg('AI 설정',[

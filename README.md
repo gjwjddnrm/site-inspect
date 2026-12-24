@@ -93,6 +93,21 @@ ANTHROPIC_API_KEY=... TEAM_CODES=우리팀-접속코드-2026 python3 server/ai_s
 - 기본 모델(Claude Opus 5.6)은 Anthropic 쪽 데이터 보관(30일) 설정이 필요합니다. 거절 응답이 오면 서버가 자동으로 다른 모델로 한 번 넘깁니다(fallback).
 - 화면을 GitHub Pages 등 다른 주소에 올릴 때만: 서버에 `ALLOW_ORIGIN=https://화면주소`, `python build.py --ai-origin https://서버주소`로 화면 보안 설정(CSP)에 서버 주소를 넣고, **AI 설정 → 서버 주소**에 서버 주소를 넣습니다.
 
+### AI 자동 — 팀 AI 중계 (Gemini, Cloudflare Workers 무료)
+사진을 찍으면 AI 글이 자동으로 채워지고, 담당자는 [확인]만 누릅니다. 회사 PC를 켜 둘 필요가 없습니다.
+중계 프로그램은 `worker/gemini-worker.mjs` 한 파일입니다. 사진·결과를 저장하지 않고, **API 키는 Cloudflare 비밀(Secret)에만** 둡니다.
+
+1. **Gemini API 키**: aistudio.google.com → Get API key → Create API key. (결제 등록 없이 무료 사용량 안에서 무료)
+   - 무료 사용분은 Google이 사진·글을 서비스 개선에 쓰고 사람이 검토할 수 있습니다. 얼굴·이름표가 크게 나온 사진은 피하세요.
+2. **Cloudflare Worker 만들기**: dash.cloudflare.com 가입 → Workers & Pages → Create → Worker → 이름 `site-inspect-ai` → Deploy.
+3. **코드 넣기**: [Edit code] → 내용을 모두 지우고 `worker/gemini-worker.mjs` 내용을 붙여 넣기 → Deploy.
+   (GitHub에서 그 파일을 열고 오른쪽 위 **Copy raw file** 버튼으로 복사)
+4. **비밀 넣기**: Worker → Settings → Variables and Secrets → Add → 종류 **Secret**
+   - `GEMINI_API_KEY` = 1번 키
+   - `TEAM_CODES` = 팀 접속 코드 (10자 이상, 여러 개면 쉼표)
+5. Worker 주소(`https://site-inspect-ai.계정이름.workers.dev`)를 `ai.js`의 `DEFAULT_SERVER`와 `index.html` CSP의 `connect-src`에 넣고 `python build.py` → 올리기.
+6. 직원: [AI 설정] → AI 사용 방식 **AI 자동** → 팀 접속 코드 입력 → [연결 확인] → 저장.
+
 ### (선택) 회사 PC에서 서버 켜기 (Windows) — 'AI 서버 자동' 방식을 쓸 때만
 평소에는 필요 없습니다. 위 GitHub Pages 주소 + '내 AI 앱에 직접 보내기' 방식이면 서버 없이 됩니다.
 
