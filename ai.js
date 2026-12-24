@@ -37,7 +37,7 @@ const PROVIDERS={'Google Gemini':{name:'Google Gemini',keep:'무료 사용분은
 const prov=()=>PROVIDERS[A.cfg.provider]||PROVIDERS['Google Gemini'];
 const modeKey=()=>A.cfg.mode==='server'?'server:'+(A.cfg.provider||'Google Gemini'):'app:'+aiLabel();
 function defCfg(){const items={};for(const t of TRADES){const d=C.DEFAULT_ITEMS[t];items[t]={title:d.title,items:d.items.map(x=>({id:x.id,name:x.name,off:false}))};}
-  return{mode:'app',ai:'Claude',aiName:'',consent:'',consentMode:'',server:'',code:'',name:'',items,texts:JSON.parse(JSON.stringify(C.DEFAULT_TEXTS))};}
+  return{mode:ON_PAGES?'server':'app',ai:'Claude',aiName:'',consent:'',consentMode:'',server:'',code:'',name:'',items,texts:JSON.parse(JSON.stringify(C.DEFAULT_TEXTS))};}
 function cleanCfg(o){const d=defCfg();if(!o||typeof o!=='object')return d;
   const c={mode:o.mode==='server'?'server':'app',ai:AIS[o.ai]?o.ai:'Claude',aiName:s(o.aiName,20),consent:s(o.consent,40),consentMode:s(o.consentMode,60),server:/^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o.server||'')?o.server:'',provider:PROVIDERS[o.provider]?o.provider:'',code:s(o.code,200),name:s(o.name,30),items:{},texts:d.texts};
   for(const t of TRADES){const g=o.items&&o.items[t];if(!g||!Array.isArray(g.items)){c.items[t]=d.items[t];continue;}
