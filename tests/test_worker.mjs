@@ -27,8 +27,18 @@ await t('Gemini 응답 검사 (규칙 5: 모르는 status→chk, 없는 항목 �
 await t('거절·한도·끊김은 오류 문구로 (자동 재시도 없음)',async()=>{
   const q=W.parseBody({trade:'기계',items,image:jpg});let calls=0;
   const mk=(st,obj)=>async()=>{calls++;return new Response(JSON.stringify(obj),{status:st});};
-  await assert.rejects(W.analyze(env,q,mk(429,{})),/무료 사용량/);
+  await assert.rejects(W.analyze(env,q,mk(400,{error:{message:'API key not valid'}})),/400: API key not valid/);
   await assert.rejects(W.analyze(env,q,mk(200,{promptFeedback:{blockReason:'SAFETY'}})),/거절/);
   await assert.rejects(W.analyze(env,q,mk(200,{candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:'{'}]}}]})),/끝내지/);
   assert.strictEqual(calls,3);});
+await t('기본 모델이 없거나 바쁘면 쓸 수 있는 다른 Flash 모델로 (최대 2개, 같은 모델 재시도 안 함)',async()=>{
+  const q=W.parseBody({trade:'기계',items,image:jpg});const seen=[];
+  const ok=JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({text:'양호',status:'ok',issue:'',action:'',place:'',item:'m01',full:false,trade:'기계'})}]}}]});
+  const list={models:[{name:'models/gemini-9-flash',supportedGenerationMethods:['generateContent']},{name:'models/gemini-9-flash-image',supportedGenerationMethods:['generateContent']},
+    {name:'models/gemini-8-flash',supportedGenerationMethods:['generateContent']},{name:'models/gemini-9-pro',supportedGenerationMethods:['generateContent']}]};
+  const fake=async(url,o)=>{if(url.includes('models?'))return new Response(JSON.stringify(list));const m=url.match(/models\/([^:]+):/)[1];seen.push(m);
+    return m==='gemini-8-flash'?new Response(ok):new Response(JSON.stringify({error:{message:'overloaded'}}),{status:503});};
+  const out=await W.analyze(env,q,fake);assert.deepStrictEqual(seen,['gemini-flash-latest','gemini-9-flash','gemini-8-flash']);assert.strictEqual(out.model,'gemini-8-flash');
+  seen.length=0;await assert.rejects(W.analyze(env,q,async(url)=>url.includes('models?')?new Response(JSON.stringify(list)):(seen.push(1),new Response('{}',{status:503}))),/바쁩니다/);
+  assert.strictEqual(seen.length,3);});
 console.log(`\n${n} worker tests passed`);

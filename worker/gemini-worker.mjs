@@ -46,16 +46,32 @@ export function checkCode(header,codes){
 const recent=new Map();   // 코드별 1분 상한 (이 Worker 인스턴스 메모리에만)
 function tooFast(idx){const now=Date.now(),q=(recent.get(idx)||[]).filter(t=>now-t<60000);if(q.length>=20)return true;q.push(now);recent.set(idx,q);return false;}
 
+const API='https://generativelanguage.googleapis.com/v1beta/';
+/* 이 키로 쓸 수 있는 Flash 모델 목록 (기본 모델이 없거나 바쁠 때 다른 모델로 넘어감) */
+export async function flashModels(env,fetchFn=fetch){
+  try{const r=await fetchFn(API+'models?pageSize=200',{headers:{'x-goog-api-key':env.GEMINI_API_KEY}});if(!r.ok)return[];
+    const j=await r.json();
+    return(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')&&/flash/i.test(m.name)&&!/image|tts|audio|live|embed|thinking-exp|native/i.test(m.name))
+      .map(m=>String(m.name).replace(/^models\//,'')).sort((a,b)=>(/preview|exp/.test(a)-/preview|exp/.test(b))||b.localeCompare(a,'en',{numeric:true}));}
+  catch(e){return[];}}
+const why=async r=>{try{const j=await r.json();return s(j&&j.error&&j.error.message,140);}catch(e){return'';}};
+
 export async function analyze(env,{trade,items,img},fetchFn=fetch){
-  const model=env.GEMINI_MODEL||'gemini-flash-latest';
+  const first=env.GEMINI_MODEL||'gemini-flash-latest';
   const cfg={responseMimeType:'application/json',responseSchema:SCHEMA,temperature:0.2};
   /* 사진(base64)을 다시 직렬화하지 않고 이어 붙임 — 위에서 base64 글자만 있는지 검사함 */
   const body='{"contents":[{"role":"user","parts":[{"inline_data":{"mime_type":"image/jpeg","data":"'+img+'"}},'+JSON.stringify({text:buildPrompt(trade,items)})+']}],"generationConfig":'+JSON.stringify(cfg)+'}';
-  let r;try{r=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    {method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body});}
+  const call=m=>fetchFn(`${API}models/${encodeURIComponent(m)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body});
+  let r,model=first,tried=[first],last='';
+  try{r=await call(first);
+    /* 모델이 없음(404)·바쁨(503)·그 모델 한도 참(429) → 쓸 수 있는 다른 Flash 모델로 최대 2번 (같은 모델 재시도는 안 함) */
+    if([404,429,500,503].includes(r.status)){last=`${r.status} ${await why(r)}`;
+      for(const m of (await flashModels(env,fetchFn)).filter(x=>!tried.includes(x)).slice(0,2)){tried.push(m);model=m;r=await call(m);
+        if(![404,429,500,503].includes(r.status))break;last=`${r.status} ${await why(r)}`;}}}
   catch(e){throw new Bad(502,'AI 서버에 연결하지 못했습니다. 직접 입력하거나 나중에 \'다시 쓰기\'를 눌러 주세요.');}
-  if(r.status===429)throw new Bad(502,'Gemini 무료 사용량이 잠시 찼습니다. 1분쯤 뒤(또는 내일) \'다시 쓰기\'를 눌러 주세요.');
-  if(!r.ok)throw new Bad(502,`AI 서버 오류(${r.status}). 직접 입력하거나 나중에 '다시 쓰기'를 눌러 주세요.`);
+  if(r.status===429)throw new Bad(502,'Gemini 무료 사용량이 찼습니다. 1분쯤 뒤(또는 내일) \'다시 쓰기\'를 눌러 주세요.');
+  if(r.status===503||r.status===500)throw new Bad(502,'Gemini가 지금 바쁩니다. 잠시 뒤 \'다시 쓰기\'를 눌러 주세요.');
+  if(!r.ok){const w=await why(r);throw new Bad(502,`AI 서버 오류(${r.status}${w?': '+w:''}). 직접 입력하거나 나중에 '다시 쓰기'를 눌러 주세요.`);}
   const j=await r.json().catch(()=>null);
   if(!j)throw new Bad(502,'AI 응답을 읽지 못했습니다.');
   if(j.promptFeedback&&j.promptFeedback.blockReason)throw new Bad(502,'AI가 이 사진의 분석을 거절했습니다. 직접 입력해 주세요.');
