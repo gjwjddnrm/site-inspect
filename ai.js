@@ -159,7 +159,8 @@ function appDlg(sh,list,rewrite){
   const files=()=>Promise.all(list.map(async(p,i)=>{const b=await Sec.readBlob(P.photo(p.pid),'image/jpeg');if(!b)throw new Error(`No.${p.no} 사진을 찾지 못했습니다.`);return new File([b],`${i+1}_No${p.no}.jpg`,{type:'image/jpeg'});}));
   const copy=async()=>{try{await navigator.clipboard.writeText(prompt);setStatus('질문 글을 복사했습니다.',2500);return true;}
     catch(e){pv.open=true;msg.textContent='자동 복사가 안 됩니다. "질문 글 보기"의 글을 길게 눌러 복사하세요.';return false;}};
-  const canShare=!!(navigator.share&&navigator.canShare);
+  const mobile=navigator.userAgentData?navigator.userAgentData.mobile:/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  const canShare=mobile&&!!(navigator.share&&navigator.canShare);   // PC는 윈도 공유 창 대신 [한 번에 준비]
   const ai=aiLabel(),web=AIS[A.cfg.ai].web;
   const share=h('button',{type:'button',class:'primary',hidden:!canShare,onclick:async()=>{msg.textContent='';
     try{const fs=await files();await copy();
@@ -167,15 +168,21 @@ function appDlg(sh,list,rewrite){
       await navigator.share({files:fs,text:prompt});}
     catch(e){if(e.name!=='AbortError')msg.textContent='공유하지 못했습니다: '+(e.message||e.name);}}},`${ai} 앱으로 보내기`);
   const save=h('button',{type:'button',onclick:async()=>{try{for(const f of await files())download(f.name,f,'image/jpeg');}catch(e){msg.textContent=e.message;}}},'사진 저장');
+  /* PC: 질문 글 복사 + 사진 저장(다운로드 폴더) + AI 웹 새 탭을 한 번에 */
+  const prep=h('button',{type:'button',class:'primary',hidden:canShare||!web,onclick:async()=>{msg.textContent='';
+    try{const fs=await files();await copy();window.open(web,'_blank','noopener,noreferrer');for(const f of fs)download(f.name,f,'image/jpeg');
+      setStatus(`질문 글 복사 · 사진 ${fs.length}장 저장 · ${ai} 열기 완료`,4000);}
+    catch(e){msg.textContent=e.message||String(e);}}},`${ai}로 보내기 (한 번에 준비)`);
   const d=dlg(`${ai}로 글 쓰기 — 사진 ${list.length}장`,[
     h('ol',{class:'aisteps'},
       h('li',{text:canShare?`[${ai} 앱으로 보내기] → 공유 목록에서 ${ai} 선택 → 보내기. (질문 글이 안 붙어 있으면 입력칸을 길게 눌러 붙여넣기 — 이미 복사됨)`
+        :web?`[${ai}로 보내기]를 누르면 질문 글이 복사되고, 사진이 다운로드 폴더에 저장되고, ${ai}가 새 탭으로 열립니다. ${ai} 입력칸에 사진을 1번부터 끌어다 놓고 Ctrl+V → 보내기.`
         :`[질문 글 복사] + [사진 저장] → ${ai}에 사진을 아래 번호 순서대로 첨부하고 질문 글을 붙여 넣어 보냅니다.`}),
       h('li',{text:`${ai}의 답(JSON)을 전체 복사합니다.`}),
       h('li',{text:'아래 칸에 붙여 넣고 [넣기]를 누릅니다.'})),
     h('div',{class:'aiorder'},...list.map((p,i)=>h('figure',{},pimg(p.pid),h('figcaption',{text:`${i+1}번째 · No.${p.no}`})))),
     rest>0?h('p',{class:'hint',text:`한 번에 ${MAX_BATCH}장까지 보냅니다. 남은 ${rest}장은 넣은 뒤 이어서 보냅니다.`}):null,
-    h('div',{class:'flex'},share,h('button',{type:'button',onclick:copy},'질문 글 복사'),save,web?h('a',{class:'btnlink',href:web,target:'_blank',rel:'noopener noreferrer'},`${ai} 웹 열기`):null),pv,ta,msg],
+    h('div',{class:'flex'},share,prep,h('button',{type:'button',onclick:copy},'질문 글 복사'),save,web?h('a',{class:'btnlink',href:web,target:'_blank',rel:'noopener noreferrer'},`${ai} 웹 열기`):null),pv,ta,msg],
     [h('button',{value:'cancel',text:'나중에'}),h('button',{class:'primary',value:'ok',text:'넣기',onclick:e=>{e.preventDefault();
       try{const res=C.alignResults(C.parsePasted(ta.value),list.length,new Set(items.map(x=>x.id)));const at=nowIso();
         list.forEach((p,i)=>applyAi(sh,p,{...res[i],at,model:`${ai} (직접 붙여넣기)`},rewrite));
