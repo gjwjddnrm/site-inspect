@@ -302,7 +302,7 @@ function actView(sh){
 /* ---------- 설정 화면 (서버·이름·문구·점검항목) ---------- */
 function settings(){
   const c=A.cfg;let tr=A.cur.trade;const msg=h('p',{class:'hint',role:'status'});
-  const modeSel=sel([['app','내 AI 앱에 직접 보내기 (추가 비용 없음)'],['server','AI 서버 자동 (API 크레딧 필요)']],c.mode,v=>{srvBox.hidden=v!=='server';appBox.hidden=v==='server';});
+  const modeSel=sel([['app','내 AI 앱에 직접 보내기 (추가 비용 없음)'],['server','AI 서버 자동 (API 크레딧 + 회사 PC 서버 주소에서만)']],c.mode,v=>{srvBox.hidden=v!=='server';appBox.hidden=v==='server';});
   const aiName=h('input',{value:c.aiName,maxLength:20,placeholder:'예: Copilot, 뤼튼',hidden:c.ai!=='기타','aria-label':'AI 이름'});
   const aiSel=sel(Object.keys(AIS).map(k=>[k,k==='기타'?'기타 (이름 직접 입력)':k]),c.ai,v=>{aiName.hidden=v!=='기타';},{'aria-label':'내가 쓰는 AI'});
   const appBox=h('label',{class:'af',hidden:c.mode==='server'},h('span',{class:'lb',text:'내가 쓰는 AI (기기마다 따로 저장)'}),h('div',{class:'flex'},aiSel,aiName));
