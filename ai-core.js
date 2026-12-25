@@ -215,15 +215,17 @@ function Sheet(name,{landscape=false,cols=[],margins=[0.4,0.4,0.5,0.5,0.3,0.3],f
         if(!Object.keys(e).length)continue;const k=r*1000+c,x=cells.get(k)||{r,c,v:'',st:'def'};const o=spec(x.st);
         cells.set(k,{...x,st:{...o,bd:{...(o.bd||{}),...e}}});}},
     h(r,pt){heights[r]=pt;},
-    /* 칸 묶음(r1,c1~r2,c2) 안에 사진을 비율 그대로 가운데 배치 */
+    /* 칸 묶음(r1,c1~r2,c2) 안에 사진을 비율 그대로 가운데 배치.
+       왼쪽 위·오른쪽 아래를 모두 칸에 묶어서(twoCellAnchor) 글꼴·화면 배율로 칸 너비가 달라져도 칸을 넘지 않음.
+       칸 너비는 엑셀 계산식(기본 글꼴 맑은 고딕 10 → 숫자 너비 7px) */
     pic(r1,c1,r2,c2,data,pad){const sz=jpegSize(data);if(!sz)return;pad=pad==null?6:pad;
-      const colPx=c=>Math.round((cols[c]||8.43)*7.5+5),rowPx=r=>Math.round((heights[r]||15)*96/72);
+      const colPx=c=>Math.trunc((256*(cols[c]||8.43)+18)/256*7),rowPx=r=>Math.round((heights[r]||16.5)*96/72);
       let x0=0;for(let c=0;c<c1;c++)x0+=colPx(c);let y0=0;for(let r=0;r<r1;r++)y0+=rowPx(r);
       let bw=0;for(let c=c1;c<=c2;c++)bw+=colPx(c);let bh=0;for(let r=r1;r<=r2;r++)bh+=rowPx(r);
       const k=Math.min((bw-pad*2)/sz.w,(bh-pad*2)/sz.h);const w=Math.max(1,Math.floor(sz.w*k)),hh=Math.max(1,Math.floor(sz.h*k));
-      let x=x0+Math.floor((bw-w)/2),y=y0+Math.floor((bh-hh)/2),c=0,r=0;
-      while(c<cols.length-1&&x>=colPx(c)){x-=colPx(c);c++;}while(y>=rowPx(r)&&r<10000){y-=rowPx(r);r++;}
-      images.push({data,c,r,dx:x*9525,dy:y*9525,cx:w*9525,cy:hh*9525});}};
+      const x=x0+Math.floor((bw-w)/2),y=y0+Math.floor((bh-hh)/2);
+      const at=(x,y)=>{let c=0,r=0;while(c<cols.length-1&&x>=colPx(c)){x-=colPx(c);c++;}while(y>=rowPx(r)&&r<10000){y-=rowPx(r);r++;}return{c,r,dx:x*9525,dy:y*9525};};
+      images.push({data,from:at(x,y),to:at(x+w,y+hh),cx:w*9525,cy:hh*9525});}};
   return sh;}
 function sheetXml(sh,drawRel,styles){
   const rows=new Map();for(const x of sh.cells.values()){if(!rows.has(x.r))rows.set(x.r,[]);rows.get(x.r).push(x);}
@@ -237,7 +239,8 @@ function sheetXml(sh,drawRel,styles){
   const [ml,mr,mt,mb,mh,mf]=sh.margins;
   return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" view="pageBreakPreview" zoomScaleNormal="100"/></sheetViews><sheetFormatPr defaultRowHeight="16.5"/>${cols}<sheetData>${data}</sheetData>${sh.merges.length?`<mergeCells count="${sh.merges.length}">${sh.merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:''}<printOptions horizontalCentered="1"/><pageMargins left="${ml}" right="${mr}" top="${mt}" bottom="${mb}" header="${mh==null?0.3:mh}" footer="${mf==null?0.3:mf}"/><pageSetup paperSize="9" orientation="${sh.landscape?'landscape':'portrait'}" fitToWidth="1" fitToHeight="${sh.fit==='page'?1:0}"/>${sh.footer?'<headerFooter><oddFooter>&amp;C&amp;P / &amp;N</oddFooter></headerFooter>':''}${sh.breaks.length?`<rowBreaks count="${sh.breaks.length}" manualBreakCount="${sh.breaks.length}">${sh.breaks.map(r=>`<brk id="${r+1}" max="16383" man="1"/>`).join('')}</rowBreaks>`:''}${drawRel?`<drawing r:id="${drawRel}"/>`:''}</worksheet>`;}
 function drawingXml(imgs,firstRid){
-  return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${imgs.map((m,i)=>`<xdr:oneCellAnchor><xdr:from><xdr:col>${m.c}</xdr:col><xdr:colOff>${m.dx}</xdr:colOff><xdr:row>${m.r}</xdr:row><xdr:rowOff>${m.dy}</xdr:rowOff></xdr:from><xdr:ext cx="${m.cx}" cy="${m.cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i+2}" name="사진 ${i+1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${firstRid+i}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${m.cx}" cy="${m.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`).join('')}</xdr:wsDr>`;}
+  const pt=(t,p)=>`<xdr:${t}><xdr:col>${p.c}</xdr:col><xdr:colOff>${p.dx}</xdr:colOff><xdr:row>${p.r}</xdr:row><xdr:rowOff>${p.dy}</xdr:rowOff></xdr:${t}>`;
+  return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${imgs.map((m,i)=>`<xdr:twoCellAnchor editAs="oneCell">${pt('from',m.from)}${pt('to',m.to)}<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i+2}" name="사진 ${i+1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${firstRid+i}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${m.cx}" cy="${m.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>`).join('')}</xdr:wsDr>`;}
 function xlsx(sheets){
   const files=[],ct=[],wbRels=[];let media=0;const styles=Styles();
   sheets.forEach((sh,i)=>{const n=i+1;ct.push(`<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`);
@@ -262,7 +265,7 @@ function xlsx(sheets){
   return zip(files);}
 
 /* ---------- 증빙 엑셀 (공종·월별 1개) ----------
-   d = {sheet, items(그 공종 점검항목), group(점검 제목), texts, perf(monthly 결과), img: id→Uint8Array, now} */
+   d = {sheet, items(그 공종 점검항목), group(점검 제목), texts, perf(monthly 결과), img: id→Uint8Array, screen(플랫폼 화면 JPEG), now} */
 const ymLabel=ym=>`'${ym.slice(2,4)}년 ${+ym.slice(5,7)}월`;
 const fmtAt=x=>{if(!x)return'';const d=new Date(x);if(isNaN(d))return String(x).slice(0,16);const p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;};
 function evidenceBook(d){
@@ -308,7 +311,8 @@ function evidenceBook(d){
     S.box(22,1,23,2,'실시\n기준',lab(WHITE));S.box(22,3,23,10,T.basis,{f:G(12),fill:WHITE,bd:HR,ha:'center',va:'center',wrap:1});S.box(22,11,23,12,'',lab(WHITE,{ha:'center'}));
     S.box(24,1,34,2,'증빙\n예시',lab(WHITE));S.box(24,3,34,10,'',{f:G(11,{b:1}),fill:WHITE,bd:HR,ha:'center',va:'center'});S.box(24,11,34,12,'',{f:G(12,{b:1}),bd:HR,ha:'left',va:'center',wrap:1});
     S.frame(21,1,34,12,'thin');
-    if(ev[0]&&img(ev[0].pid))S.pic(24,3,34,10,img(ev[0].pid),8);
+    /* 증빙 예시: 점검 플랫폼 화면. 화면 그림을 못 만들었으면 확인한 사진 */
+    if(d.screen)S.pic(24,3,34,10,d.screen,5);else if(ev[0]&&img(ev[0].pid))S.pic(24,3,34,10,img(ev[0].pid),8);
     book.push(S);}
   /* 2. 사진대지 — 한 쪽: 위 넓은 칸(사진 + AI 판별·교육 내용) 1, 아래 2×2 사진 4. 사진 아래 '내 용' */
   {const cols=[1.88,6.75];for(let i=0;i<13;i++)cols.push(9.125);cols.push(1.88);

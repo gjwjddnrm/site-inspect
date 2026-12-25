@@ -295,7 +295,10 @@ function card(sh,p){
     if(!p.status){setStatus('판정(양호/지적/확인 필요)을 먼저 고르세요.',3000);return;}
     if(!p.text.trim()){setStatus('내용을 입력하세요.',3000);return;}
     if(!myName()){setStatus('AI 설정에서 "내 이름(확인자)"을 먼저 넣으세요.',4000);settings();return;}
-    p.conf={by:myName(),at:nowIso()};saveSheet(sh);updateCard(p);X.menu();}},'확인');
+    p.conf={by:myName(),at:nowIso()};saveSheet(sh);updateCard(p);X.menu();
+    /* 이 공종의 사진을 모두 확인하면 체크리스트로 */
+    const all=live(sh);if(sh===curSheet(false)&&all.every(C.confirmed)){A.tab='check';render();const t=root.querySelector('.aitabs');if(t)t.scrollIntoView({block:'center'});
+      setStatus(`사진 ${all.length}장을 모두 확인했습니다. 체크리스트를 확인하세요.`,5000);}}},'확인');
   const rewrite=armed(h('button',{type:'button'},'다시 쓰기'),'다시 쓰기',p.edited||p.conf?'한 번 더: 고친 글이 AI 새 글로 바뀝니다':'한 번 더 누르면 AI가 다시 씁니다',()=>askAi(sh,[p],true));
   const del=h('button',{type:'button',class:'danger',onclick:()=>removePhoto(sh,p)},'삭제');
   const orig=p.ai?h('details',{class:'aiorig'},h('summary',{text:`AI 원본 보기 (${fmt(p.ai.at)} · ${p.ai.model})`}),
@@ -393,15 +396,42 @@ async function exportXlsx(){
       h('li',{text:`확인된 사진 ${okN}장 · 지적 ${sum.bad} · 확인 필요 ${sum.chk}`}))],
     [h('button',{value:'cancel',text:'취소'}),sum.unconfirmed?h('button',{type:'button',class:okN?'':'primary',onclick:go},'확인 안 한 사진 보기'):null,
       h('button',{class:okN?'primary':'',value:'ok',text:!okN?'사진 없이 저장':sum.unconfirmed||sum.unchecked?'그래도 저장':'저장',onclick:async e=>{e.preventDefault();d.close();await build(sh,items);}})]);}
+/* 증빙 예시에 넣을 점검 플랫폼 화면(PC 모양). 지금 화면의 요소를 그대로 복제해 이 기기 안에서 그림으로 만듦 — 확인한 사진만 */
+const dataUrl=u8=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(new Blob([u8],{type:'image/jpeg'}));});
+async function screenShot(sh,img){
+  const W=1240,H=826,K=1.5,ps=live(sh).filter(p=>C.confirmed(p)&&img[p.pid]);if(!ps.length)return null;
+  const show=ps.filter(p=>p.status==='bad').concat(ps.filter(p=>p.status!=='bad')).slice(0,2);
+  const app=document.querySelector('.app').cloneNode(true),body=app.querySelector('.aibody');if(!body)return null;
+  const live0=app.querySelectorAll('input,select,textarea'),orig=document.querySelectorAll('.app input,.app select,.app textarea');
+  const fix=(from,to)=>{if(to.tagName==='SELECT')[...to.options].forEach((o,i)=>o.toggleAttribute('selected',i===from.selectedIndex));
+    else if(to.tagName==='TEXTAREA')to.textContent=from.value;else if(to.type==='checkbox')to.toggleAttribute('checked',from.checked);else to.setAttribute('value',from.value);};
+  live0.forEach((x,i)=>fix(orig[i],x));
+  body.replaceChildren();
+  for(const p of show){const keep=cards.get(p.pid),el=card(sh,p);if(keep)cards.set(p.pid,keep);else cards.delete(p.pid);
+    el.querySelectorAll('input,select,textarea').forEach(x=>fix(x,x));
+    const im=el.querySelector('.aiimg img'),n=document.createElement('img');n.src=await dataUrl(img[p.pid]);if(im)im.replaceWith(n);body.append(el);}
+  app.querySelectorAll('.aitabs button').forEach((b,i)=>b.setAttribute('aria-selected',String(i===0)));
+  app.querySelectorAll('#status,datalist').forEach(x=>x.remove());
+  const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg'),fo=document.createElementNS(NS,'foreignObject'),b=document.createElement('body'),st=document.createElement('style');
+  for(const [k,v] of [['width',W],['height',H]]){svg.setAttribute(k,v);fo.setAttribute(k,v);}
+  st.textContent=[...document.querySelectorAll('style')].map(x=>x.textContent).join('\n').replace(/\(prefers-color-scheme:\s*dark\)/g,'(max-width:1px)');
+  b.style.cssText=`margin:0;width:${W}px;height:${H}px;overflow:hidden`;
+  const sym=document.querySelector('body>svg');b.append(st,...(sym?[sym.cloneNode(true)]:[]),app);fo.append(b);svg.append(fo);
+  const pic=new Image();pic.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(svg));
+  await pic.decode();await new Promise(r=>setTimeout(r,150));
+  const cv=document.createElement('canvas');cv.width=W*K;cv.height=H*K;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(pic,0,0,cv.width,cv.height);
+  const bl=await new Promise(r=>cv.toBlob(r,'image/jpeg',.88));return bl?new Uint8Array(await bl.arrayBuffer()):null;}
 async function build(sh,items){
   try{setStatus('엑셀 만드는 중…');const img={},lost=[];
     for(const p of live(sh).filter(C.confirmed)){const b=await Sec.readBlob(P.photo(p.pid),'image/jpeg').catch(()=>null);if(b)img[p.pid]=new Uint8Array(await b.arrayBuffer());else lost.push('No.'+p.no);}
+    let screen=null;try{screen=await screenShot(sh,img);}catch(e){console.warn('화면 그림 실패',e);}
+    const noShot=!screen&&Object.keys(img).length;
     const perf=C.monthly(Object.values(A.sheets).map(x=>({...x,photos:live(x)})),sh.site,sh.trade,sh.month);
-    const bytes=C.evidenceBook({sheet:sh,items,group:A.cfg.items[sh.trade].title,texts:A.cfg.texts,owner:myName(),perf,img});
+    const bytes=C.evidenceBook({sheet:sh,items,group:A.cfg.items[sh.trade].title,texts:A.cfg.texts,owner:myName(),perf,img,screen});
     const safe=x=>x.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,40);
     download(`${sh.month.slice(2,4)}년${+sh.month.slice(5,7)}월_${safe(sh.site)}_${sh.trade}_안전보건목표_추진과제_성과측정표.xlsx`,bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     if(lost.length)setStatus(`엑셀을 저장했지만 사진 파일을 읽지 못해 빠진 사진이 있습니다: ${lost.join(', ')}`,10000);
-    else setStatus(`엑셀 파일을 저장했습니다. (사진 ${Object.keys(img).length}장)`,4000);}
+    else setStatus(`엑셀 파일을 저장했습니다. (사진 ${Object.keys(img).length}장)`+(noShot?' 이 브라우저에서는 플랫폼 화면을 만들지 못해 증빙 예시에 현장 사진을 넣었습니다.':''),noShot?9000:4000);}
   catch(e){console.error(e);setStatus('엑셀을 만들지 못했습니다: '+e.message,6000);}}
 
 /* ---------- 앱(app.js)과 연결 ---------- */

@@ -88,8 +88,9 @@ assert.equal(calls(),2);ok('판정별 글: 양호·지적·확인 필요를 누�
 
 // 확인 → 체크리스트·조치
 await card(2).locator('button:text-is("확인")').click();await card(2).locator('.chip:has-text("확인됨 · 홍길동")').waitFor();
-await card(1).locator('button:text-is("확인")').click();await card(1).locator('.chip:has-text("확인됨")').waitFor();
-await p.click('.aitabs button:has-text("체크리스트")');
+assert.equal(await p.locator('.aitabs [aria-selected="true"]').textContent().then(t=>t.slice(0,2)),'사진');
+await card(1).locator('button:text-is("확인")').click();await p.locator('.aitabs button[aria-selected="true"]:has-text("체크리스트")').waitFor();
+assert.ok((await p.textContent('#status')).includes('사진 2장을 모두 확인'));ok('사진을 모두 확인하면 체크리스트로 넘어감 (하나라도 남으면 그대로)');
 assert.equal(await p.locator('.ckrow:has-text("컨테이너 소화기 압력 상태") .chip').textContent(),'이상무');
 assert.equal(await p.locator('.ckrow:has-text("냉장고 및 정수기") .chip').textContent(),'지적');
 assert.equal(await p.locator('.ckrow:has-text("화기 작업 구간 소화기") .chip').textContent(),'미점검');ok('규칙3·4: 확인 후 이상무/지적 집계, 사진 없는 항목은 비움');
@@ -140,6 +141,10 @@ const [down]=await Promise.all([p.waitForEvent('download'),dl.locator('button:ha
 const xf=path.join(WORK,'out.xlsx');await down.saveAs(xf);/* 헤드리스 브라우저는 한글 파일 이름을 'download'로 보고함 (실제 크롬은 한글 이름 유지) */
 const chk=execFileSync('python3',['-c',`import openpyxl,sys;wb=openpyxl.load_workbook(sys.argv[1]);print('|'.join(wb.sheetnames));ws=wb['5. AI 판별 결과'];print([c.value for c in ws[5]][8]);print(len(wb['2. 사진대지']._images))`,xf]).toString();
 assert.ok(chk.includes('1. 홍길동|2. 사진대지|3. 예방점검 체크리스트|4. 지적사항 조치표|5. AI 판별 결과'),chk);ok('엑셀 5시트 저장: '+chk.trim().split('\n').join(' / '));
+
+/* 그림이 칸을 넘지 않는지: 두 모서리가 같은 합친 칸 안 + 증빙 예시는 플랫폼 화면 */
+const fit=execFileSync('python3',[path.join(__dirname,'check_pics.py'),xf,path.join(WORK,'screen.jpg')]).toString();
+assert.ok(/^OK 2 screen=1860x1239/m.test(fit),fit);ok('엑셀: 사진이 칸 안에 들어감, 증빙 예시에 점검 플랫폼 화면');
 
 // 규칙 9: 기기 저장소에는 암호문만 (글자가 그대로 보이지 않음)
 await p.waitForTimeout(1000);
