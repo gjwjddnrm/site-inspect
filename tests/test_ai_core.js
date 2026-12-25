@@ -71,4 +71,9 @@ if(out){ // 증빙 엑셀 견본 (openpyxl로 열어 보는 검사는 test_ai_se
   const img={};for(const p of ph)img[p.pid]=jpg;
   const bytes=C.evidenceBook({sheet,items,group:'화재 위험 대비 점검',texts:C.DEFAULT_TEXTS,perf:C.monthly([sheet],sheet.site,'기계','2026-12'),img});
   fs.writeFileSync(out,bytes);console.log('wrote',out,bytes.length);}
+t('판정별 글: 고른 판정은 본문과 같게, 양호는 지적 글 없음, 없으면 생략',()=>{
+  const r=C.cleanAi({text:'a',status:'bad',issue:'i',action:'c',alts:{ok:{text:'o',issue:'x',action:'y'},bad:{text:'zzz'},chk:5}},[]);
+  assert.deepEqual(r.alts,{ok:{text:'o',issue:'',action:''},bad:{text:'a',issue:'i',action:'c'},chk:{text:'',issue:'',action:''}});
+  assert.equal('alts' in C.cleanAi({text:'a',status:'ok'},[]),false);
+  assert.deepEqual(C.cleanAi(r,[]),r);});
 console.log(`\n${n} tests passed`);

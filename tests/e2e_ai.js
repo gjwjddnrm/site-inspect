@@ -40,7 +40,7 @@ await p.click('.aidlg button:has-text("저장")');await p.waitForSelector('.aidl
 
 // 사진 2장 (No.1: 지적 + AI는 전기 공종으로 봄, No.2: 양호·full)
 replies([R({text:'분전반 주변 가연물 방치',status:'bad',issue:'분전반 앞에 목재가 쌓여 있음',action:'가연물 치우기',item:'m02',trade:'전기'}),
-  R({text:'컨테이너 소화기 배치 양호',item:'m01',full:true})]);
+  R({text:'컨테이너 소화기 배치 양호',item:'m01',full:true,alts:{ok:{text:'x',issue:'',action:''},bad:{text:'소화기 앞 자재 적치, 정리 필요',issue:'소화기 앞에 자재가 있음',action:'자재 이동'},chk:{text:'',issue:'',action:''}}})]);
 let [fc]=await Promise.all([p.waitForEvent('filechooser'),p.click('button:has-text("앨범")')]);await fc.setFiles([IMG1,IMG2]);
 // 규칙 9: 첫 사용 때 외부 AI 전송 안내 → 동의 전에는 호출 없음
 await p.waitForSelector('.aidlg:has-text("외부 AI로 전송")');assert.equal(calls(),0);
@@ -67,6 +67,19 @@ const t1=card(1).locator('label.af:has-text("내용") input');await t1.fill('분
 await card(1).locator('summary').click();
 assert.ok((await card(1).locator('.aiorig').textContent()).includes('분전반 주변 가연물 방치'));
 assert.ok(await card(1).locator('.chip:has-text("수정함")').isVisible());ok('규칙2: 글을 고쳐도 AI 원본 유지');
+
+// 판정별 글: 누르면 바뀌고, 고친 글은 되돌아와도 남고, AI를 다시 부르지 않음
+{const c=card(2),txt=c.locator('label.af:has-text("내용") input').first(),b=k=>c.locator('.st-'+k);
+await b('bad').click();assert.equal(await txt.inputValue(),'소화기 앞 자재 적치, 정리 필요');
+assert.equal(await c.locator('.aiissue textarea').inputValue(),'소화기 앞에 자재가 있음');assert.equal(await c.locator('.aiissue input').inputValue(),'자재 이동');
+assert.ok(await c.locator(`.hint:has-text("AI 판정은 '양호'")`).isVisible());
+await txt.fill('직접 고친 지적 글');await b('chk').click();assert.equal(await txt.inputValue(),'');assert.ok(await c.locator('.hint:has-text("직접 입력하세요")').isVisible());
+await p.screenshot({path:path.join(WORK,'alts.png')});
+await b('bad').click();assert.equal(await txt.inputValue(),'직접 고친 지적 글');
+await b('ok').click();assert.equal(await txt.inputValue(),'컨테이너 소화기 배치 양호');assert.ok(await c.locator('.aiissue').isHidden());
+// 판정별 글이 없는 기록은 글을 지우지 않음
+const t=card(1).locator('label.af:has-text("내용") input').first();await card(1).locator('.st-chk').click();assert.equal(await t.inputValue(),'분전반 앞 목재 적치, 즉시 정리');await card(1).locator('.st-bad').click();
+assert.equal(calls(),2);ok('판정별 글: 양호·지적·확인 필요를 누르면 글이 바뀜 (추가 AI 호출 없음)');}
 
 // 확인 → 체크리스트·조치
 await card(2).locator('button:text-is("확인")').click();await card(2).locator('.chip:has-text("확인됨 · 홍길동")').waitFor();

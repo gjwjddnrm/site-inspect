@@ -70,4 +70,7 @@ await t('Claude: 키가 있으면 Claude로 · 요청 모양 · 오류 문구 ·
   await assert.rejects(W.analyzeClaude(ce,q,async()=>new Response(JSON.stringify({...ans,stop_reason:'refusal'}),{headers:{'content-type':'application/json'}})),/거절/);
   const r=await W.default.fetch(new Request('https://x/api/ping',{method:'POST',headers:{Origin:'https://gjwjddnrm.github.io',Authorization:'Bearer '+env.TEAM_CODES.split(',')[0]}}),ce);
   assert.strictEqual((await r.json()).provider,'Anthropic Claude');});
+await t('판정별 글: 중계와 화면이 같은 결과',()=>{
+  const raw={text:'a',status:'chk',issue:'i',action:'c',alts:{ok:{text:'o',issue:'x'},bad:{text:'b',issue:'j',action:'d'},chk:null}};
+  assert.deepStrictEqual(W.cleanResult(raw,new Set()),C.cleanAi(raw,[]));});
 console.log(`\n${n} worker tests passed`);

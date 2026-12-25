@@ -118,7 +118,17 @@ async function callAi(trade,pid){
   if(PROVIDERS[j.provider]&&j.provider!==A.cfg.provider){A.cfg.provider=j.provider;saveCfg();}
   const res=C.cleanAi(j.result,new Set(items.map(x=>x.id)));if(!res)throw new Error('AI 응답 모양이 올바르지 않습니다.');   // 규칙 5 (브라우저에서도 다시 검사)
   return{...res,at:s(j.at,40)||nowIso(),model:s(j.model,60)};}
+/* 판정(양호·지적·확인 필요)을 누르면 AI가 그 판정으로 써 둔 글로 바꿈. 직접 고친 글은 판정별로 기억해 두었다가 되돌아오면 다시 보여 줌 (화면을 닫을 때까지) */
+const DRAFT=new WeakMap();
+function pickStatus(p,k){
+  if(p.status===k)return false;
+  const mem=DRAFT.get(p)||{};if(p.status)mem[p.status]={text:p.text,issue:p.issue,action:p.action};DRAFT.set(p,mem);
+  p.status=k;const v=mem[k]||(p.ai&&p.ai.alts&&p.ai.alts[k]);
+  if(v)Object.assign(p,{text:v.text,issue:v.issue,action:v.action});
+  else if(p.ai)setStatus('이 사진은 판정별 글이 없습니다. [다시 쓰기]를 누르면 세 가지 글이 준비됩니다.',4000);
+  return true;}
 function applyAi(sh,p,ai,rewrite){
+  if(rewrite||!p.edited)DRAFT.delete(p);
   p.ai=ai;p.aiErr='';                                // 규칙 2: AI 원본은 여기서만 바뀜 (처음 분석 · 다시 쓰기)
   if(rewrite||!p.edited)Object.assign(p,{text:ai.text,status:ai.status,issue:ai.issue,action:ai.action,place:ai.place,item:ai.item,full:ai.full,edited:false,conf:null});}
 const GAP_MS=7000;
@@ -272,7 +282,9 @@ function card(sh,p){
   cards.set(p.pid,{el,badge:st,err});st.append(badge(p));
   const touch=()=>{p.edited=true;if(p.conf){p.conf=null;}saveSheet(sh);updateCard(p);X.menu();};
   const field=(label,key,max,area)=>{const i=h(area?'textarea':'input',{value:p[key]||'',maxLength:max,rows:area?2:null,oninput:e=>{p[key]=e.target.value;touch();}});return h('label',{class:'af'},h('span',{class:'lb',text:label}),i);};
-  const seg=h('div',{class:'seg'},...['ok','bad','chk'].map(k=>h('button',{type:'button','aria-pressed':String(p.status===k),class:'st-'+k,onclick:()=>{p.status=k;touch();el.classList.toggle('bad',k==='bad');seg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.classList.contains('st-'+k))));issueBox.hidden=k==='ok';}},LBL[k])));
+  const seg=h('div',{class:'seg'},...['ok','bad','chk'].map(k=>h('button',{type:'button','aria-pressed':String(p.status===k),class:'st-'+k,onclick:()=>{if(!pickStatus(p,k))return;touch();updateCard(p,true);const c=cards.get(p.pid);const b=c&&c.el.querySelector('.st-'+k);if(b)b.focus({preventScroll:true});}},LBL[k])));
+  const alt=p.ai&&p.ai.alts,diff=p.ai&&p.status&&p.status!==p.ai.status;
+  const note=alt||diff?h('p',{class:'hint',text:diff?`AI 판정은 '${LBL[p.ai.status]}'입니다. 현장과 맞는지 확인하세요.`+(alt&&!p.text?` 사진에서 '${LBL[p.status]}'(으)로 쓸 내용을 찾지 못했으니 직접 입력하세요.`:''):'판정을 누르면 그에 맞는 AI 글로 바뀝니다.'}):null;
   const issueBox=h('div',{class:'aiissue',hidden:p.status==='ok'},field('지적·확인 내용','issue',800,true),field('조치사항','action',400));
   const opts=[['','(점검항목 없음)'],...items.filter(x=>!x.off||x.id===p.item).map(x=>[x.id,x.name])];
   const itemSel=sel(opts,p.item,v=>{p.item=v;if(!v)p.full=false;fullCk.disabled=!v;fullCk.checked=p.full;touch();});
@@ -291,7 +303,7 @@ function card(sh,p){
       .filter(x=>x[1]).flatMap(([k,v])=>[h('dt',{text:k}),h('dd',{text:v})]))):null;
   el.append(
     h('div',{class:'aiimg'},h('button',{type:'button',class:'img',title:'크게 보기',onclick:()=>viewPhoto(p.pid,`No.${p.no} ${p.text}`)},pimg(p.pid)),h('b',{class:'no',text:'No.'+p.no})),
-    h('div',{class:'aiform'},st,err,move,field('내용','text',200),seg,issueBox,
+    h('div',{class:'aiform'},st,err,move,field('내용','text',200),seg,note,issueBox,
       h('div',{class:'aigrid'},field('위치','place',80),h('label',{class:'af'},h('span',{class:'lb',text:'촬영일'+(p.shotSrc==='exif'?' (사진 정보)':' (파일 날짜)')}),shotIn)),
       h('label',{class:'af'},h('span',{class:'lb',text:'점검항목'}),itemSel),
       h('label',{class:'ck'},fullCk,'이 사진으로 그 항목 전체를 확인할 수 있음'),

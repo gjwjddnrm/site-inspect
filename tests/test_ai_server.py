@@ -49,6 +49,11 @@ class Rules(unittest.TestCase):
     def test_rule5_drop_unknown_item_and_trade(self):
         r = srv.clean_result(ok_reply(item="zz", full=True, trade="조경"), {"m01"}, "기계")
         self.assertEqual((r["item"], r["full"], r["trade"]), ("", False, ""))
+        self.assertNotIn("alts", r)
+        r = srv.clean_result(ok_reply(status="ok", alts={"ok": {"text": "x"}, "bad": {"text": "b", "issue": "i", "action": "c"}, "chk": 1}), {"m01"}, "기계")
+        self.assertEqual(r["alts"]["ok"]["text"], r["text"])
+        self.assertEqual(r["alts"]["bad"], {"text": "b", "issue": "i", "action": "c"})
+        self.assertEqual(r["alts"]["chk"], {"text": "", "issue": "", "action": ""})
 
     def test_prompt_has_trade_and_items(self):
         p = srv.build_prompt("전기", [("e01", "가설분전반 잠금 및 표지 상태")])
