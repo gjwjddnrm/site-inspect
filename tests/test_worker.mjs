@@ -60,7 +60,7 @@ await t('Claude: 키가 있으면 Claude로 · 요청 모양 · 오류 문구 ·
   const out=await W.analyzeClaude(ce,q,f);
   assert.ok(got.u.startsWith('https://api.anthropic.com/v1/messages'));assert.ok((got.h.get('x-api-key')||got.h.get('authorization')||'').includes('sk-test-key'));assert.ok((got.h.get('anthropic-beta')||'').includes('server-side-fallback'));
   assert.ok(!got.u.includes('sk-test'));assert.strictEqual(got.b.model,'claude-sonnet-5-6');
-  assert.strictEqual(got.b.messages[0].content[0].source.media_type,'image/jpeg');assert.strictEqual(got.b.output_config.format.type,'json_schema');
+  assert.strictEqual(got.b.messages[0].content[0].source.media_type,'image/jpeg');assert.strictEqual(got.b.output_config.format.type,'json_schema');assert.strictEqual(got.b.output_config.effort,'low');
   assert.strictEqual(got.b.messages[0].content[1].text,W.buildPrompt('기계',q.items));
   assert.strictEqual(out.provider,'Anthropic Claude');assert.strictEqual(out.result.text,'배관 양호');assert.strictEqual(out.result.status,'ok');
   for(const [code,body,want] of [[429,{type:'error',error:{type:'rate_limit_error',message:'x'}},'사용량'],[401,{type:'error',error:{type:'authentication_error',message:'bad key'}},'API 키'],
