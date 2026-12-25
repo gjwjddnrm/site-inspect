@@ -12,6 +12,11 @@ for(const [k,o] of [['phone',devices['Galaxy S9+']],['pc',{viewport:{width:1500,
   await p.waitForSelector('.pick',{timeout:30000});await shot('1_home');await fits('첫 화면');
   const names=await p.$$eval('.pick b',a=>a.map(x=>x.textContent));assert.equal(names[0],'안전보건목표 추진과제 성과측정표');assert.ok(names.includes('일일 안전점검표'));ok(k+': 열면 바로 양식 고르기, 성과측정표도 양식 중 하나');
   assert.equal(await p.locator('#menu a:has-text("홈")').count(),0);assert.equal(await p.locator('.sb').isVisible(),k==='pc');ok(k+': 홈 메뉴 없음');
+  if(k==='phone'){const m=await p.evaluate(async()=>{const r=await fetch(document.querySelector('link[rel=manifest]').href);return r.json();});assert.equal(m.display,'standalone');
+    const cdp=await c.newCDPSession(p);const am=await cdp.send('Page.getAppManifest');assert.deepEqual(am.errors,[]);assert.ok(am.data);const ie=(await cdp.send('Page.getInstallabilityErrors')).installabilityErrors.filter(x=>x.errorId!=='in-incognito');assert.deepEqual(ie,[]);
+    await p.evaluate(()=>{const e=new Event('beforeinstallprompt',{cancelable:true});e.prompt=()=>{window.__prompted=1;};dispatchEvent(e);});await p.click('button:has-text("앱으로 설치")');assert.equal(await p.evaluate(()=>window.__prompted),1);
+    await p.click('button:has-text("앱으로 설치")');await p.waitForSelector('#dInst[open]');assert.ok(await p.locator('#instSteps li').count()===3);await shot('6_install');await p.click('#dInst button');ok('phone: 앱 설치 가능(이름표·아이콘), 설치 창·안내');}
+  else assert.equal(await p.locator('button:has-text("앱으로 설치")').isVisible(),false);
   await p.click('.pick:has-text("성과측정표")');await p.waitForSelector('.aihead');await shot('2_ai');await fits('성과측정표');
   assert.ok((await p.locator('#aiSite').boundingBox()).width>110);
   const back=async()=>{if(k==='phone')await p.click('#btnBack');else{assert.equal(await p.locator('#btnBack').isVisible(),false);await p.click('a.brand');}await p.waitForSelector('.pick');};

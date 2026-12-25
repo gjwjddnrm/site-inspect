@@ -240,6 +240,22 @@ function rerenderPane(){const y=window.scrollY;const r=route();if(r.page!=='tpl'
 window.addEventListener('hashchange',()=>{if(Sec.isOpen()){refresh();window.scrollTo(0,0);}});
 let pvT=null;function schedulePreview(){clearTimeout(pvT);pvT=setTimeout(renderPreviewOnly,250);}
 
+/* ======================= 휴대폰 앱처럼 설치 (바탕화면 아이콘) ======================= */
+let instEv=null;
+const isApp=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;});
+window.addEventListener('appinstalled',()=>{instEv=null;setStatus('설치했습니다. 바탕화면의 [현장점검] 아이콘으로 여세요.',6000);});
+async function install(){
+  if(instEv){const e=instEv;instEv=null;e.prompt();return;}
+  const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua),inapp=/KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|; wv\)/i.test(ua);
+  const steps=inapp?['지금은 카카오톡 같은 다른 앱 안에서 열려 있어 설치할 수 없어요.',`화면의 메뉴(⋮ 또는 공유)에서 [다른 브라우저로 열기]를 누르세요.`,`${ios?'사파리':'크롬'}에서 열리면 이 버튼을 다시 누르세요.`]
+    :ios?['사파리 화면의 공유 버튼(네모에 위 화살표)을 누르세요.','[홈 화면에 추가]를 누르세요.','오른쪽 위 [추가]를 누르세요.']
+    :/SamsungBrowser/.test(ua)?['화면 아래 메뉴(≡)를 누르세요.','[현재 페이지 추가] → [홈 화면]을 누르세요.','[추가]를 누르세요.']
+    :['크롬 오른쪽 위 점 세 개(⋮)를 누르세요.','[홈 화면에 추가] 또는 [앱 설치]를 누르세요.','[설치]를 누르세요.'];
+  $('instSteps').replaceChildren(...steps.map(t=>h('li',{text:t})));
+  $('instNote').textContent=ios||inapp?'주의: 새로 연 곳에는 지금까지의 기록이 보이지 않을 수 있어요. 기록이 있으면 먼저 [보안 설정·백업]에서 백업을 만들고, 새로 연 곳에서 복원하세요. 복원을 확인하기 전에는 여기 기록을 지우지 마세요.':'지금 쓰는 브라우저에서 설치하면 기록이 그대로 이어집니다.';
+  $('dInst').showModal();}
+
 /* ======================= 첫 화면: 양식 고르기 (휴대폰 기준) ======================= */
 function renderHome(box){box.replaceChildren();
   const all=Object.values(S.recs),drafts=all.filter(r=>r.status==='draft').sort((a,b)=>b.updated.localeCompare(a.updated)),opens=[];
@@ -256,6 +272,7 @@ function renderHome(box){box.replaceChildren();
   const list=(title,items)=>h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,title)),h('ul',{class:'hlist'},...items));
   if(drafts.length)box.append(list('이어서 하기',drafts.slice(0,5).map(r=>{const t=tplOf(r.tpl);return link(r,(t?t.name:r.t.name)+(recLabel(r)?' — '+recLabel(r):''),h('span',{class:'chip c-warn',text:'작성 중'}));})));
   if(opens.length)box.append(list(`미조치 지적사항 ${opens.length}건`,opens.slice(0,12).map(o=>link(o.r,o.it.text+(o.c.n?' — '+o.c.n:''),h('span',{class:'chip c-bad',text:'미조치'})))));
+  if(!isApp())box.append(h('button',{type:'button',class:'phone',onclick:install},'📲 휴대폰 앱으로 설치'));
   box.append(h('div',{class:'row2 phone hset'},h('button',{type:'button',onclick:()=>$('btnCfg').click()},'현장 정보'),h('button',{type:'button',onclick:()=>$('btnSec').click()},'보안 설정·백업')),
     h('div',{class:'small',text:Sec.mode()==='fs'?`🔒 저장 폴더 "${Sec.folderName()}"에 암호화해 저장합니다.`:'🔒 이 기기 안에만 암호화해 저장합니다. 기기를 바꾸거나 브라우저 기록을 지우면 사라지니 백업을 자주 해 주세요.'}));}
 

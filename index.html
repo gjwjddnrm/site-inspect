@@ -2,11 +2,15 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://site-inspect-ai.gjwjddrm.workers.dev; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; manifest-src 'none'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://site-inspect-ai.gjwjddrm.workers.dev; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; manifest-src 'self'; worker-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#18223d">
 <title>건설현장 점검</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<meta name="apple-mobile-web-app-title" content="현장점검">
 <style>
 /* 구성: 남색 왼쪽 메뉴(홈 + 점검 양식들 + [양식 추가]) | 상단 제목줄 + [작성 패널(탭) | A4 미리보기]. 휴대폰에서는 세로로 쌓임 */
 :root{
@@ -377,7 +381,7 @@ form.dlg h3{margin:0;font-size:17px}
 @media (max-width:760px){
   .app{grid-template-columns:minmax(0,1fr)}
   .sb{display:none}
-  .top{padding:8px 14px;gap:8px;position:sticky;top:0;z-index:20}.top .ic{display:none}.top h1{font-size:16px}.top .t{flex:1 1 190px;gap:4px}.top p{display:none}.aihead .seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}.aihead .seg button{min-width:0}.tabs{position:static}
+  .top{padding:calc(8px + env(safe-area-inset-top)) 14px 8px;gap:8px;position:sticky;top:0;z-index:20}.top .ic{display:none}.top h1{font-size:16px}.top .t{flex:1 1 190px;gap:4px}.top p{display:none}.aihead .seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}.aihead .seg button{min-width:0}.tabs{position:static}
   .preview{padding:14px 10px}.pane{padding:12px 10px}.home{padding:12px 10px 30px}
   .paper{padding:24px 20px}
 }
@@ -471,6 +475,12 @@ form.dlg h3{margin:0;font-size:17px}
   <div class="fa"><button type="button" class="ghost" data-close>취소</button><button class="primary" type="submit">저장</button></div>
 </form></dialog>
 
+<dialog id="dInst"><form class="dlg" method="dialog">
+  <h3>휴대폰 앱으로 설치</h3>
+  <ol id="instSteps" style="margin:0;padding-left:20px;display:grid;gap:8px"></ol>
+  <div class="small" id="instNote"></div>
+  <div class="fa"><button class="primary" type="submit">알겠어요</button></div>
+</form></dialog>
 <dialog id="dAdd"><form class="dlg" method="dialog">
   <h3>점검 양식 추가</h3>
   <div class="hint">기본 양식을 골라 바로 쓰거나, 빈 양식에서 칸(기본정보·점검표·사진대지·의견·서명)을 골라 만들 수 있어요. 추가한 양식은 왼쪽 메뉴에 생기고, [양식 편집] 탭에서 언제든 고칠 수 있습니다.</div>
@@ -522,6 +532,6 @@ form.dlg h3{margin:0;font-size:17px}
 <script src="sec.js?v=c8c6675477" integrity="sha384-AMJkXLsjP67frKn+TldcShoQlA9gucJ/qlEbquNp/pJLLCL8kERV6ZVHFlodky4H" crossorigin="anonymous"></script>
 <script src="ai-core.js?v=b03c093611" integrity="sha384-rjmgUYfxBcfs9GOEJcg4M5q3ATpgGp7biDSZIsjAzxOVhGK2KqCx0LQm0jVNvJQc" crossorigin="anonymous"></script>
 <script src="ai.js?v=6bec524f30" integrity="sha384-TzaJ7Sq/k9pLHsfD1eHWOU1gUlW1vfLA1ZZxOLWLI/eMxnsKW1eaAfB/WwvjBiO6" crossorigin="anonymous"></script>
-<script src="app.js?v=6be503d841" integrity="sha384-CPGj7h4rWUiCoBZU3fnVe8mE9vviy89RgBOIuusaLj6MAOO8iYXle0OplbcDrLJJ" crossorigin="anonymous"></script>
+<script src="app.js?v=f7e5c82efc" integrity="sha384-EZ9LWt5/Mmb8FL6N19uk8ctLQCA7Xn9KA9KNYynPXhLJAvOx0Kwi+TAZ1PDxWPa8" crossorigin="anonymous"></script>
 </body>
 </html>
