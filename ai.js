@@ -473,13 +473,23 @@ async function build(sh,items,kind){
 const PHONE=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 function savedDlg({sh,word,isPdf,file,reset,why}){
   let can=false;try{can=PHONE&&!!navigator.canShare&&navigator.canShare({files:[file]});}catch(e){}
-  const share=can?h('button',{type:'button',class:'primary',onclick:async()=>{try{await navigator.share({files:[file],title:file.name});}catch(e){if(e.name!=='AbortError')setStatus('공유 창을 열지 못했습니다. 다운로드 폴더의 파일을 공유하세요.',5000);}}},'PC로 보내기 (공유)'):null;
+  /* 공유 결과는 이 창 안에 보여줌. 실패하면 영문 파일 이름으로 다시 시도 (한글 이름을 못 받는 앱 대비) */
+  const say=h('p',{class:'aierr',role:'alert',hidden:true}),tell=t=>{say.textContent=t;say.hidden=!t;};let plain=false;
+  const HAND=`휴대폰의 [내 파일 → 다운로드]에서 파일을 길게 눌러 [공유]를 누르세요. 파일은 이미 저장되어 있습니다.`;
+  const share=can?h('button',{type:'button',class:'primary',onclick:async()=>{tell('');
+    const f=plain?new File([file],`site-inspect-${sh.month}.${isPdf?'pdf':'xlsx'}`,{type:file.type}):file;
+    const slow=setTimeout(()=>{if(document.visibilityState==='visible'&&document.hasFocus())tell('공유 창이 안 보이면: '+HAND);},3000);
+    try{await navigator.share({files:[f]});clearTimeout(slow);tell('');}
+    catch(e){clearTimeout(slow);
+      if(e.name==='AbortError')tell('공유가 취소됐습니다. 취소하지 않았다면: '+HAND);
+      else if(!plain){plain=true;share.textContent='다시 시도';tell(`공유 창을 열지 못했습니다 (${e.name}). [다시 시도]를 눌러 보세요.`);}
+      else tell(`이 휴대폰에서는 바로 보내기가 안 됩니다 (${e.name}). `+HAND);}}},'PC로 보내기 (공유)'):null;
   const left=why?h('p',{class:'aierr',role:'alert',text:`작성 화면을 비우지 않았습니다: ${why}`}):null;
   const force=why&&!A.busy.size?armed(h('button',{type:'button',class:'danger'},'그래도 비우기'),'그래도 비우기','한 번 더 누르면 비움',async()=>{d.close();await archive(sh);setStatus('작성 화면을 비웠습니다. [지난 기록]에서 다시 열 수 있습니다.',5000);}):null;
   const d=dlg(`${word} 파일을 저장했습니다`,[
     reset?h('p',{class:'hint',text:`작성 화면을 비우고 새로 시작합니다. 저장한 사진은 [지난 기록]에 ${KEEP_DAYS}일 동안 남습니다.`}):null,left,
     PHONE?h('p',{text:can?'PC로 보내려면 [PC로 보내기]를 누르고 Quick Share, 드라이브, 카카오톡(나와의 채팅) 중에서 고르세요.'
-      :`파일은 휴대폰의 [내 파일 → 다운로드]에 있습니다. PC로 보내려면 파일을 길게 눌러 [공유]를 누르고 Quick Share, 드라이브, 카카오톡(나와의 채팅) 중에서 고르세요.`}):h('p',{text:'파일은 이 컴퓨터의 [다운로드] 폴더에 있습니다.'})],
+      :`파일은 휴대폰의 [내 파일 → 다운로드]에 있습니다. PC로 보내려면 파일을 길게 눌러 [공유]를 누르고 Quick Share, 드라이브, 카카오톡(나와의 채팅) 중에서 고르세요.`}):h('p',{text:'파일은 이 컴퓨터의 [다운로드] 폴더에 있습니다.'}),say],
     [force,share,h('button',{value:'ok',class:share?'':'primary',text:'닫기'})]);}
 
 /* ---------- PDF: 엑셀과 같은 시트를 A4 그림으로 그림 (이 기기 안에서) ---------- */

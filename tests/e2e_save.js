@@ -3,7 +3,8 @@
 const {chromium,devices}=require('playwright');const assert=require('assert'),fs=require('fs'),path=require('path'),os=require('os');
 const URL=process.env.URL||'http://localhost:8765/',OUT=process.argv[2]||fs.mkdtempSync(path.join(os.tmpdir(),'sisave-'));let n=0;const ok=m=>{n++;console.log('ok',m);};
 const IMG=path.join(__dirname,'sample.jpg');
-(async()=>{const b=await chromium.launch();const c=await b.newContext({...devices['Galaxy S9+'],acceptDownloads:true});await c.addInitScript(()=>{Reflect.deleteProperty(window,'showDirectoryPicker');});
+(async()=>{const b=await chromium.launch();const c=await b.newContext({...devices['Galaxy S9+'],acceptDownloads:true});await c.addInitScript(()=>{Reflect.deleteProperty(window,'showDirectoryPicker');window.__sh=[];window.__fail=[];
+    navigator.canShare=d=>d.files.every(f=>f.type==='application/pdf');navigator.share=async d=>{window.__sh.push(d.files[0].name);const e=window.__fail.shift();if(e==='hang')return new Promise(()=>{});if(e)throw new DOMException('x',e);};});
   const p=await c.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error')errs.push(m.text());});
   const unlock=async()=>{await p.fill('#gPw','abcd1234!xy');await p.click('button[type=submit]');await p.waitForSelector('#gate',{state:'hidden',timeout:30000});};
   await p.goto(URL+'#ai');await p.fill('#gSite','을지로3-10지구');await p.fill('#gWho','홍길동');await p.fill('#gPw2','abcd1234!xy');await unlock();await p.waitForSelector('.aihead');assert.equal(await p.inputValue('#aiSite'),'을지로3-10지구');
@@ -14,7 +15,13 @@ const IMG=path.join(__dirname,'sample.jpg');
   await add(3);await conf(0,true);
   let r=await save('엑셀','그래도 저장');await p.waitForFunction(()=>/저장했습니다/.test(document.querySelector('#status').textContent));assert.ok(r.t.includes('비우지 않습니다'));assert.ok(r.m.includes('사진이 2장'),r.m);assert.equal(await p.locator('.aicard').count(),3);ok('미확인 사진이 있으면 엑셀 저장 뒤에도 비우지 않음');
   await conf(1);await conf(2);await p.waitForSelector('.cklist');
-  r=await save('PDF','그래도 저장');const pdf=fs.readFileSync(r.f);assert.equal(pdf.subarray(0,5).toString(),'%PDF-');await p.waitForFunction(()=>/PDF 파일을 저장했습니다/.test(document.querySelector('#status').textContent));
+  r=await save('PDF','그래도 저장',true);
+  {const q=r.q,al=q.locator('.aierr:not([hidden])'),go=()=>q.locator('button.primary').click();await p.evaluate(()=>{window.__fail=['NotAllowedError','NotAllowedError','AbortError',null,'hang'];});
+    await go();await al.waitFor();assert.ok((await al.textContent()).includes('[다시 시도]'));await go();await p.waitForFunction(()=>/바로 보내기가 안 됩니다.*다운로드/.test(document.querySelector('.aidlg .aierr').textContent));
+    await go();await p.waitForFunction(()=>/취소됐습니다/.test(document.querySelector('.aidlg .aierr').textContent));await p.screenshot({path:path.join(OUT,'share.png')});await go();await al.waitFor({state:'detached'});
+    await go();await p.waitForFunction(()=>/안 보이면/.test(document.querySelector('.aidlg .aierr').textContent));
+    const nm=await p.evaluate(()=>window.__sh);assert.ok(nm[1].startsWith('site-inspect-')&&nm[1].endsWith('.pdf'),nm.join());await q.locator('button:text-is("닫기")').click();ok('PC로 보내기: 실패·취소·무반응이면 창 안에 안내');}
+  const pdf=fs.readFileSync(r.f);assert.equal(pdf.subarray(0,5).toString(),'%PDF-');await p.waitForFunction(()=>/PDF 파일을 저장했습니다/.test(document.querySelector('#status').textContent));
   await p.click('.aitabs button:has-text("사진")');assert.equal(await p.locator('.aicard').count(),3);ok('PDF 저장 (작성 화면은 그대로)');
   r=await save('엑셀','그래도 저장');assert.ok(r.t.includes('[지난 기록]에 30일'));await p.waitForSelector('.empty:has-text("아직 사진이 없습니다")');assert.equal(await p.locator('.aicard').count(),0);await p.screenshot({path:path.join(OUT,'reset.png')});ok('엑셀 저장 뒤 작성 화면이 비워짐');
   assert.ok(r.m.includes('새로 시작합니다'));
