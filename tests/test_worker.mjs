@@ -21,7 +21,7 @@ await t('사진·항목 검사 (JPEG만, 이상한 글자 거부)',async()=>{
 await t('Gemini 응답 검사 (규칙 5: 모르는 status→chk, 없는 항목 버림)',async()=>{
   let sent;const fake=async(url,o)=>{sent={url,o};return new Response(JSON.stringify({modelVersion:'gemini-x',candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({text:' 소화기 배치 양호 ',status:'weird',issue:'',action:'',place:'',item:'zz9',full:true,trade:'우주'})}]}}]}),{status:200});};
   const out=await W.analyze(env,W.parseBody({trade:'기계',items,image:jpg}),fake);
-  assert.deepStrictEqual(out.result,{text:'소화기 배치 양호',status:'chk',issue:'',action:'',place:'',item:'',full:false,trade:''});
+  assert.deepStrictEqual(out.result,{text:'소화기 배치 양호',status:'chk',issue:'',action:'',place:'',item:'',full:false});
   assert.strictEqual(sent.o.headers['x-goog-api-key'],'k-test');assert.ok(!sent.url.includes('k-test'));      // 키는 주소에 안 넣음
   const b=JSON.parse(sent.o.body);assert.strictEqual(b.contents[0].parts[0].inline_data.data,jpg);assert.ok(b.contents[0].parts[1].text.includes('m02: 피난유도선'));});
 await t('거절·한도·끊김은 오류 문구로 (자동 재시도 없음)',async()=>{

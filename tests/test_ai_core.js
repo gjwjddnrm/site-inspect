@@ -9,7 +9,7 @@ let k=0;const P=(o)=>Object.assign({pid:'20261222-aaaaaa'+(k++),no:1,status:'ok'
 /* 규칙 5: AI 응답 검사 */
 t('규칙5: 모르는 status는 chk로',()=>{assert.equal(C.cleanAi({status:'great'},['m01']).status,'chk');assert.equal(C.cleanAi({},['m01']).status,'chk');});
 t('규칙5: 목록에 없는 item은 버림 (full도 false)',()=>{const r=C.cleanAi({status:'ok',item:'zz99',full:true},['m01']);assert.equal(r.item,'');assert.equal(r.full,false);});
-t('규칙5: 목록에 없는 trade는 버림',()=>{assert.equal(C.cleanAi({trade:'조경'},[]).trade,'');assert.equal(C.cleanAi({trade:'전기'},[]).trade,'전기');});
+t('규칙6: AI가 공종을 답해도 쓰지 않음, 질문에도 없음',()=>{assert.ok(!('trade' in C.cleanAi({trade:'전기'},[])));assert.ok(!C.buildPrompt('기계',[]).includes('trade'));});
 t('규칙5: full은 true일 때만',()=>{assert.equal(C.cleanAi({item:'m01',full:'true'},['m01']).full,false);assert.equal(C.cleanAi({item:'m01',full:true},['m01']).full,true);});
 t('규칙5: 객체가 아니면 null',()=>{assert.equal(C.cleanAi('x',[]),null);assert.equal(C.cleanAi([1],[]),null);});
 

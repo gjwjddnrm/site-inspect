@@ -63,9 +63,9 @@ await p.click('.top button:has-text("엑셀 저장")');{const x=p.locator('.aidl
 assert.ok(await x.locator('.aierr:has-text("사진 2장 모두")').isVisible());await p.screenshot({path:path.join(WORK,'nophoto.png')});
 await x.locator('button:has-text("확인 안 한 사진 보기")').click();await x.waitFor({state:'detached'});assert.ok(await card(2).isVisible());}ok('엑셀: 확인한 사진이 없으면 알리고 확인할 사진으로 이동');
 
-// 규칙 6: 다른 공종 → 자동으로 안 옮기고 버튼만
-assert.ok(await card(1).locator('.aimove button:has-text("전기(으)로 옮기기")').isVisible());
-assert.equal(await p.locator('.aihead .seg button[aria-pressed="true"]').textContent().then(t=>t.trim().slice(0,2)),'기계');ok('규칙6: 다른 공종이면 옮기기 버튼만 보임 (자동 이동 없음)');
+// 규칙 6: AI가 다른 공종을 답해도 무시 (공종은 담당자가 고름)
+assert.ok(!(await card(1).textContent()).includes('공종으로 봤습니다'));assert.equal(await card(1).locator('label.af:has-text("공종") select').inputValue(),'기계');
+assert.equal(await p.locator('.aihead .seg button[aria-pressed="true"]').textContent().then(t=>t.trim().slice(0,2)),'기계');ok('규칙6: AI는 공종을 판단하지 않음');
 
 // 규칙 2: 직원이 고쳐도 AI 원본은 그대로
 const t1=card(1).locator('label.af:has-text("내용") input');await t1.fill('분전반 앞 목재 적치, 즉시 정리');
@@ -122,11 +122,11 @@ await card(3).locator('.chip:has-text("AI 초안")').waitFor({timeout:20000});
 assert.equal(await card(3).locator('label.af:has-text("내용") input').inputValue(),'<img src=x onerror=alert(1)>');
 assert.equal(await p.locator('img[src="x"]').count(),0);assert.equal(await p.locator('.aicard b:text-is("굵게")').count(),0);ok('규칙8: AI 글·입력은 HTML로 해석되지 않음');
 
-// 규칙 6: 버튼을 눌러야 옮겨짐
-await card(1).locator('.aimove button').click();
+// 규칙 6: 담당자가 공종을 바꾸면 옮겨짐
+await card(1).locator('label.af:has-text("공종") select').selectOption('전기');
 await p.waitForSelector('.aihead .seg button[aria-pressed="true"]:has-text("전기")');
 assert.ok(await p.locator('.aicard').first().textContent().then(t=>t.includes('새 글')));
-await p.click('.aihead .seg button:has-text("기계")');ok('규칙6: 옮기기 버튼으로만 공종 이동');
+await p.click('.aihead .seg button:has-text("기계")');ok('규칙6: 담당자가 고를 때만 공종 이동');
 
 // 삭제 + 되돌리기
 const nBefore=await p.locator('.aicard').count();
@@ -181,7 +181,7 @@ await k(1).locator('button:has-text("다시 쓰기")').click();await k(1).locato
 const d1=q.locator('.aidlg:has-text("Claude로 글 쓰기 — 사진 1장")');await d1.waitFor();
 await d1.locator('textarea').fill('{"text":"방화포 설치 필요","status":"bad","issue":"방화포 없음","action":"설치","place":"","item":"m04","full":true,"trade":"전기"}');
 await d1.locator('button:has-text("넣기")').click();await q.waitForSelector('.aidlg',{state:'detached'});
-assert.equal(await k(1).locator('.seg button[aria-pressed="true"]').textContent(),'지적');assert.ok(await k(1).locator('.aimove').isVisible());ok('Claude 앱 방식: 다시 쓰기(1장)·공종 옮기기 버튼');
+assert.equal(await k(1).locator('.seg button[aria-pressed="true"]').textContent(),'지적');ok('Claude 앱 방식: 다시 쓰기(1장)');
 // 직원마다 다른 AI: ChatGPT로 바꾸면 안내·버튼·기록 이름이 ChatGPT로
 await q.click('button:has-text("AI 설정")');await q.locator('.aidlg select[aria-label="내가 쓰는 AI"]').selectOption('ChatGPT');
 await q.click('.aidlg button:has-text("저장")');await q.waitForSelector('.aidlg',{state:'detached'});

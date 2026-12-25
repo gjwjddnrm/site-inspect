@@ -4,7 +4,7 @@
    지키는 규칙
      1 AI 글은 초안. 직원이 [확인]하기 전에는 체크리스트·엑셀(확정 자료)에 넣지 않음
      2 AI 원본(p.ai)은 직원이 글을 고쳐도 그대로. [다시 쓰기]일 때만 새 결과로 바뀜
-     6 AI가 다른 공종으로 보면 자동으로 옮기지 않고 [옮기기] 버튼만 보여줌
+     6 공종은 담당자가 고름. AI는 공종을 판단하지 않음
      7 AI가 실패해도 사진은 남김. 자동으로 다시 부르지 않음
      8 모든 글은 textContent로만 (HTML로 해석되지 않음)
      9 첫 사용 때 외부 AI 전송 안내·동의. 자료는 이 기기 비밀번호를 아는 사람만 열 수 있음 */
@@ -225,7 +225,7 @@ function removePhoto(sh,p){
     revert:()=>{clearTimeout(u.t);bar.remove();if(A.undo===u)A.undo=null;p.deleted='';saveSheet(sh,true);render();X.menu();setStatus(`사진 No.${p.no}을 되살렸습니다.`,2500);}};
   u.t=setTimeout(u.commit,10000);A.undo=u;}
 
-/* ---------- 공종 옮기기 (규칙 6: 버튼을 눌렀을 때만) ---------- */
+/* ---------- 공종 옮기기 (규칙 6: 담당자가 카드에서 공종을 바꿨을 때만) ---------- */
 function moveTo(sh,p,trade){
   const to=sheetFor(sh.site,sh.month,trade,true);
   sh.photos=sh.photos.filter(x=>x!==p);
@@ -290,7 +290,7 @@ function card(sh,p){
   const itemSel=sel(opts,p.item,v=>{p.item=v;if(!v)p.full=false;fullCk.disabled=!v;fullCk.checked=p.full;touch();});
   const fullCk=h('input',{type:'checkbox',checked:p.full,disabled:!p.item,onchange:e=>{p.full=e.target.checked;touch();}});
   const shotIn=h('input',{type:'date',value:p.shot,onchange:e=>{if(DATE.test(e.target.value)){p.shot=e.target.value;p.shotSrc='file';touch();}}});
-  const move=p.ai&&p.ai.trade&&p.ai.trade!==sh.trade?h('div',{class:'aimove'},h('span',{text:`AI는 이 사진을 '${p.ai.trade}' 공종으로 봤습니다.`}),h('button',{type:'button',onclick:()=>moveTo(sh,p,p.ai.trade)},`${p.ai.trade}(으)로 옮기기`)):null;
+  const tradeSel=sel(TRADES.map(t=>[t,t]),sh.trade,v=>{if(v!==sh.trade)moveTo(sh,p,v);});
   const confirmBtn=h('button',{type:'button',class:'primary',onclick:()=>{
     if(!p.status){setStatus('판정(양호/지적/확인 필요)을 먼저 고르세요.',3000);return;}
     if(!p.text.trim()){setStatus('내용을 입력하세요.',3000);return;}
@@ -299,13 +299,13 @@ function card(sh,p){
   const rewrite=armed(h('button',{type:'button'},'다시 쓰기'),'다시 쓰기',p.edited||p.conf?'한 번 더: 고친 글이 AI 새 글로 바뀝니다':'한 번 더 누르면 AI가 다시 씁니다',()=>askAi(sh,[p],true));
   const del=h('button',{type:'button',class:'danger',onclick:()=>removePhoto(sh,p)},'삭제');
   const orig=p.ai?h('details',{class:'aiorig'},h('summary',{text:`AI 원본 보기 (${fmt(p.ai.at)} · ${p.ai.model})`}),
-    h('dl',{},...[['판정',ST[p.ai.status]],['내용',p.ai.text],['지적·확인',p.ai.issue],['조치 의견',p.ai.action],['위치',p.ai.place],['점검항목',(items.find(x=>x.id===p.ai.item)||{}).name||''],['공종',p.ai.trade]]
+    h('dl',{},...[['판정',ST[p.ai.status]],['내용',p.ai.text],['지적·확인',p.ai.issue],['조치 의견',p.ai.action],['위치',p.ai.place],['점검항목',(items.find(x=>x.id===p.ai.item)||{}).name||'']]
       .filter(x=>x[1]).flatMap(([k,v])=>[h('dt',{text:k}),h('dd',{text:v})]))):null;
   el.append(
     h('div',{class:'aiimg'},h('button',{type:'button',class:'img',title:'크게 보기',onclick:()=>viewPhoto(p.pid,`No.${p.no} ${p.text}`)},pimg(p.pid)),h('b',{class:'no',text:'No.'+p.no})),
-    h('div',{class:'aiform'},st,err,move,field('내용','text',200),seg,note,issueBox,
+    h('div',{class:'aiform'},st,err,field('내용','text',200),seg,note,issueBox,
       h('div',{class:'aigrid'},field('위치','place',80),h('label',{class:'af'},h('span',{class:'lb',text:'촬영일'+(p.shotSrc==='exif'?' (사진 정보)':' (파일 날짜)')}),shotIn)),
-      h('label',{class:'af'},h('span',{class:'lb',text:'점검항목'}),itemSel),
+      h('div',{class:'aigrid it'},h('label',{class:'af'},h('span',{class:'lb',text:'공종'}),tradeSel),h('label',{class:'af'},h('span',{class:'lb',text:'점검항목'}),itemSel)),
       h('label',{class:'ck'},fullCk,'이 사진으로 그 항목 전체를 확인할 수 있음'),
       orig,h('div',{class:'flex'},confirmBtn,rewrite,h('span',{class:'sp'}),del)));
   return el;}
