@@ -63,6 +63,7 @@ await p.click('.top button:has-text("엑셀 저장")');{const x=p.locator('.aidl
 assert.ok(await x.locator('.aierr:has-text("사진 2장 모두")').isVisible());await p.screenshot({path:path.join(WORK,'nophoto.png')});
 await x.locator('button:has-text("확인 안 한 사진 보기")').click();await x.waitFor({state:'detached'});assert.ok(await card(2).isVisible());}ok('엑셀: 확인한 사진이 없으면 알리고 확인할 사진으로 이동');
 
+{const y=async t=>{const b=await p.locator(`.aihead button:has-text("${t}")`).boundingBox();return Math.round(b.y+b.height/2);};const a=await y('촬영');assert.ok(Math.abs(await y('앨범')-a)<4&&Math.abs(await y('AI 설정')-a)<4);await p.screenshot({path:path.join(WORK,'head.png')});ok('촬영·앨범·AI 설정이 한 줄');}
 // 규칙 6: AI가 다른 공종을 답해도 무시 (공종은 담당자가 고름)
 assert.ok(!(await card(1).textContent()).includes('공종으로 봤습니다'));assert.equal(await card(1).locator('label.af:has-text("공종") select').inputValue(),'기계');
 assert.equal(await p.locator('.aihead .seg button[aria-pressed="true"]').textContent().then(t=>t.trim().slice(0,2)),'기계');ok('규칙6: AI는 공종을 판단하지 않음');

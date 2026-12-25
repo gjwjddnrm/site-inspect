@@ -250,7 +250,7 @@ function render(box){if(box)root=box;if(!root)return;cards.clear();const sh=curS
       h('label',{},h('span',{class:'lb',text:'점검월'}),monthIn)),
     h('div',{},h('span',{class:'lb',text:'공종'}),tradeSeg),
     h('div',{class:'flex'},h('button',{type:'button',class:'primary cam',onclick:()=>pick(true)},icon('i-camera'),' 촬영'),
-      h('button',{type:'button',class:'cam',onclick:()=>pick(false)},icon('i-image'),' 앨범(여러 장)'),
+      h('button',{type:'button',class:'cam',title:'여러 장을 한 번에 고를 수 있음',onclick:()=>pick(false)},icon('i-image'),' 앨범'),
       A.cfg.mode==='app'?h('button',{type:'button',onclick:()=>{const x=curSheet(false);const l=live(x).filter(p=>!p.ai&&!p.conf);if(!l.length){setStatus('AI 글이 없는 사진이 없습니다.',2500);return;}askAi(x,l,false);}},`${aiLabel()}로 쓰기`):null,
       h('span',{class:'sp'}),h('button',{type:'button',onclick:settings},'AI 설정')),
     h('p',{class:'ainote',text:A.cfg.mode==='app'?`📷 AI 글은 내 ${aiLabel()} 앱에 사진을 보내 받습니다(추가 비용 없음). 사진과 기록은 이 기기에만 암호화되어 남습니다.`
