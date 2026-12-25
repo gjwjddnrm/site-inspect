@@ -50,7 +50,7 @@ svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-widt
 
 .app{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100%}
 .sb{background:var(--chrome);color:var(--chrome-ink);display:flex;flex-direction:column;gap:14px;padding:18px 14px;position:sticky;top:0;height:100vh;overflow:auto}
-.brand{display:flex;gap:10px;align-items:center;padding:4px 6px 16px;border-bottom:1px solid var(--chrome-line)}
+.brand{color:inherit;text-decoration:none;display:flex;gap:10px;align-items:center;padding:4px 6px 16px;border-bottom:1px solid var(--chrome-line)}
 .brand .logo{width:38px;height:38px;border-radius:10px;background:var(--chrome-2);display:grid;place-items:center;color:var(--accent);border:1px solid var(--chrome-line);flex:none}
 .brand .logo svg{width:22px;height:22px}
 .brand b{display:block;font-size:17px;line-height:1.25}
@@ -261,7 +261,7 @@ details.det div{white-space:pre-wrap;margin-top:4px;line-height:1.5;background:v
 /* AI 현장 사진대지 (휴대폰 우선) */
 .aihead .lb,.af .lb{font-size:12px;color:var(--muted);display:block;margin-bottom:3px;font-weight:600}
 .aigrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.aihead .aigrid{grid-template-columns:3fr 2fr}
+.aihead .aigrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.aihead .aigrid input{min-width:0;width:100%}
 .aihead .seg button{min-width:52px;padding:9px 4px}
 .badge2{margin-left:4px;font-size:10px;font-family:var(--mono);background:var(--accent);color:#fff;border-radius:999px;padding:0 6px}
 .ainote{font-size:12px;color:var(--muted);margin:0;line-height:1.5}
@@ -307,24 +307,23 @@ a.btnlink{display:inline-flex;align-items:center;border:1px solid var(--line);bo
 .aiprompt{white-space:pre-wrap;font-size:12px;background:var(--soft);border-radius:6px;padding:8px;max-height:180px;overflow:auto;margin:6px 0 0;user-select:all}
 .itlist{display:grid;gap:6px} .itrow{display:flex;gap:6px} .itrow button{flex:none} .itrow.off input{opacity:.5;text-decoration:line-through}
 /* 홈 */
-.home{padding:18px 20px 40px;display:grid;gap:16px;align-content:start;max-width:1300px;width:100%}
-.hbanner{border-radius:12px;padding:22px 24px;color:#fff;background:linear-gradient(120deg,#0b1f86,#18223d 60%,#3a2a4a);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-end;position:relative;overflow:hidden}
-.hbanner::after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;border:28px solid rgba(242,89,42,.35)}
-.hbanner small{opacity:.75;font-size:12px}.hbanner h2{margin:2px 0 6px;font-size:24px;overflow-wrap:anywhere}.hbanner p{margin:0;opacity:.85;font-size:13px}
-.hbanner>div{position:relative;z-index:1}
-.hb-kpi{display:flex;gap:22px;flex-wrap:wrap}.hb-kpi div{display:grid}.hb-kpi small{font-size:11.5px}.hb-kpi b{font-size:26px;font-family:var(--mono)}
-.hgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;align-items:start}
-.hcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.home{padding:18px 20px 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start;max-width:760px;width:100%}
+.home:has(.aihead){max-width:1300px}
+.back{color:var(--chrome-ink);text-decoration:none;font-size:14px;font-weight:700;padding:10px 12px 10px 0;white-space:nowrap}
+@media(min-width:761px){.phone,.back{display:none!important}}
+.hcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
 .hh{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .hh h3{margin:0;font-size:15px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.tile{display:grid;justify-items:start;gap:8px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);text-align:left;min-width:0}
-.tile:hover{border-color:var(--form-navy);box-shadow:0 2px 10px rgba(11,31,134,.12)}
-.tile .ti{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:#fff}
-.tile b{font-size:14px;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
-.tile small{font-size:12px;color:var(--muted)}
-.tile.addt{border-style:dashed;place-items:center;justify-items:center;color:var(--muted);min-height:120px}
-.hlist{list-style:none;margin:0;padding:0;display:grid}
+.picks{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.pick{display:flex;gap:12px;align-items:center;width:100%;min-height:64px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);text-align:left}
+.pick:hover{border-color:var(--form-navy)}
+.pick .ti{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:#fff;flex:none}
+.pick .pk{flex:1;min-width:0;display:grid;gap:2px}
+.pick b{font-size:15.5px;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
+.pick small{font-size:12px;color:var(--muted);font-weight:400}
+.pick .go{color:var(--muted);font-size:22px;line-height:1}
+.pick.addt{border-style:dashed;justify-content:center;color:var(--muted);min-height:48px;background:transparent}
+.hlist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr)}
 .hlist li{border-top:1px solid var(--line)}.hlist li:first-child{border-top:0}
 .hlist a{display:flex;gap:10px;align-items:center;padding:9px 2px;color:var(--ink);text-decoration:none;font-size:13.5px}
 .hlist a:hover .tx{text-decoration:underline}
@@ -374,24 +373,15 @@ form.dlg h3{margin:0;font-size:17px}
 #dView{width:min(980px,calc(100vw - 16px))}
 #vImg{max-width:100%;max-height:70vh;display:block;margin:0 auto;border-radius:6px}
 
-@media (max-width:1100px){.body{grid-template-columns:minmax(0,1fr)}.work{border-right:0;border-bottom:1px solid var(--line)}.hgrid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1100px){.body{grid-template-columns:minmax(0,1fr)}.work{border-right:0;border-bottom:1px solid var(--line)}}
 @media (max-width:760px){
   .app{grid-template-columns:minmax(0,1fr)}
-  .sb{position:sticky;top:0;z-index:20;height:auto;padding:8px 12px 8px;gap:6px}
-  .brand{padding:0;border:0}.brand .logo{width:30px;height:30px}.brand b{font-size:15px}.brand span{display:none}
-  nav.menu{grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto;scrollbar-width:none}
-  nav.menu .grp{display:none}
-  nav.menu a{padding:7px 10px}
-  nav.menu button.add{margin:0;padding:6px 10px}
-  .sb-foot{position:absolute;top:8px;right:12px;margin:0;border:0;padding:0;display:flex;gap:6px}
-  .sb-foot .site,.sb-foot .who,.sb-foot .folder,.sb-foot>div:first-child{display:none}
-  .sb-foot .row2{display:flex;gap:6px}
-  .sb-foot .row2 button,.sb-foot>button{padding:4px 8px;font-size:12px}
-  .top{padding:10px 14px}.top .ic{width:34px;height:34px}.top h1{font-size:16px}
+  .sb{display:none}
+  .top{padding:8px 14px;gap:8px;position:sticky;top:0;z-index:20}.top .ic{display:none}.top h1{font-size:16px}.top .t{flex:1 1 190px;gap:4px}.top p{display:none}.aihead .seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}.aihead .seg button{min-width:0}.tabs{position:static}
   .preview{padding:14px 10px}.pane{padding:12px 10px}.home{padding:12px 10px 30px}
   .paper{padding:24px 20px}
 }
-@media (max-width:420px){.fr,.row2{grid-template-columns:1fr}.pgrid{grid-template-columns:1fr}.row3{grid-template-columns:1fr 1fr}}
+@media (max-width:420px){.aihead .aigrid{grid-template-columns:minmax(0,1fr)}.fr,.row2{grid-template-columns:1fr}.pgrid{grid-template-columns:1fr}.row3{grid-template-columns:1fr 1fr}}
 
 /* 인쇄: 미리보기 서식만 */
 @media print{
@@ -437,10 +427,10 @@ form.dlg h3{margin:0;font-size:17px}
 
 <div class="app">
   <aside class="sb">
-    <div class="brand">
+    <a class="brand" href="#home" title="양식 고르기">
       <div class="logo"><svg class="i"><use href="#i-helmet"/></svg></div>
       <div><b>건설현장 점검</b><span>양식 · 사진 · 기록</span></div>
-    </div>
+    </a>
     <nav class="menu" id="menu" aria-label="메뉴"></nav>
     <div class="sb-foot">
       <div><div class="site" id="sbSite">현장명 미입력</div><div class="who" id="sbWho"></div></div>
@@ -451,7 +441,7 @@ form.dlg h3{margin:0;font-size:17px}
   </aside>
   <main class="main">
     <header class="top">
-      <div class="t"><div class="ic" id="topIc"><svg class="i"><use id="topIcon" href="#i-home"/></svg></div>
+      <div class="t"><a class="back" id="btnBack" href="#home" hidden>‹ 양식</a><div class="ic" id="topIc"><svg class="i"><use id="topIcon" href="#i-helmet"/></svg></div>
         <div style="min-width:0"><h1 id="topTitle"></h1><p id="topSub"></p></div></div>
       <div class="acts"><span class="status" id="status" role="status" aria-live="polite" hidden></span><span id="topActs" style="display:contents"></span></div>
     </header>
@@ -532,6 +522,6 @@ form.dlg h3{margin:0;font-size:17px}
 <script src="sec.js?v=c8c6675477" integrity="sha384-AMJkXLsjP67frKn+TldcShoQlA9gucJ/qlEbquNp/pJLLCL8kERV6ZVHFlodky4H" crossorigin="anonymous"></script>
 <script src="ai-core.js?v=b03c093611" integrity="sha384-rjmgUYfxBcfs9GOEJcg4M5q3ATpgGp7biDSZIsjAzxOVhGK2KqCx0LQm0jVNvJQc" crossorigin="anonymous"></script>
 <script src="ai.js?v=6bec524f30" integrity="sha384-TzaJ7Sq/k9pLHsfD1eHWOU1gUlW1vfLA1ZZxOLWLI/eMxnsKW1eaAfB/WwvjBiO6" crossorigin="anonymous"></script>
-<script src="app.js?v=6abf811908" integrity="sha384-LdBPGrtF0KB9/1GjJX+O8oJqjTVWKQq5HvF94OHohYZDp3RPLO5OXMHj14kDSD8x" crossorigin="anonymous"></script>
+<script src="app.js?v=6be503d841" integrity="sha384-CPGj7h4rWUiCoBZU3fnVe8mE9vviy89RgBOIuusaLj6MAOO8iYXle0OplbcDrLJJ" crossorigin="anonymous"></script>
 </body>
 </html>

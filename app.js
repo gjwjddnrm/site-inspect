@@ -208,13 +208,12 @@ const AI=window.SIAiInit({h,icon,sel,armed,setStatus,download,Sec,S,processImage
 try{delete window.SIAiInit;}catch(e){}
 
 /* ======================= 화면 뼈대 ======================= */
-const AI_TITLE='안전보건목표 추진과제 성과측정표';
+const AI_TITLE='안전보건목표 추진과제 성과측정표',AI_COLOR='#2f5fd0';
 const route=()=>{if(location.hash==='#ai')return{page:'ai'};const m=location.hash.match(/^#f-(t[0-9a-z]+)$/i);const t=m&&tplOf(m[1]);return t?{page:'tpl',tpl:t}:{page:'home'};};
 function go(hash){if(location.hash===hash)refresh();else location.hash=hash;}
 function renderMenu(){const nav=$('menu');nav.replaceChildren();const r=route();
-  nav.append(h('a',{href:'#home','aria-current':r.page==='home'?'page':null},icon('i-home'),h('span',{class:'t',text:'홈'})));
-  const un=AI.unconfirmed();nav.append(h('a',{href:'#ai','aria-current':r.page==='ai'?'page':null,title:AI_TITLE},icon('i-camera'),h('span',{class:'t wrap',text:AI_TITLE}),un?h('span',{class:'badge',title:'확인 전 사진',text:un}):null));
   nav.append(h('div',{class:'grp',text:'점검 양식'}));
+  const un=AI.unconfirmed();nav.append(h('a',{href:'#ai','aria-current':r.page==='ai'?'page':null,title:AI_TITLE},h('i',{class:'dotc',style:'background:'+AI_COLOR}),h('span',{class:'t wrap',text:AI_TITLE}),un?h('span',{class:'badge',title:'확인 전 사진',text:un}):null));
   for(const t of S.tpls){if(t.hidden)continue;const n=recsOf(t.id).filter(x=>x.status==='draft').length;
     nav.append(h('a',{href:'#f-'+t.id,'aria-current':r.tpl===t?'page':null,title:t.name},h('i',{class:'dotc',style:`background:${t.color}`}),h('span',{class:'t',text:t.name}),n?h('span',{class:'badge',title:'작성 중',text:n}):null));}
   nav.append(h('button',{type:'button',class:'add',onclick:openAdd},icon('i-plus'),'양식 추가'));
@@ -223,13 +222,14 @@ function renderChrome(){const r=route();
   $('sbSite').textContent=S.cfg.site||'현장명 미입력';$('sbWho').textContent=[S.cfg.company,S.cfg.inspector].filter(Boolean).join(' · ');
   const f=$('sbFolder');f.replaceChildren(h('i',{class:Sec.mode()==='fs'?'':'off'}),h('span',{text:Sec.mode()==='fs'?`🔒 암호화 저장 · 폴더 ${Sec.folderName()}`:'🔒 암호화 저장 · 이 브라우저 안 (백업 필요)'}));
   const acts=[];
-  if(r.page==='home'){$('topTitle').textContent=S.cfg.site||'건설현장 점검';$('topSub').textContent='양식을 골라 점검을 시작하세요. 사진은 휴대폰 카메라로 바로 찍어 넣을 수 있어요.';$('topIcon').setAttribute('href','#i-home');$('topIc').style.background='';
-    acts.push(h('button',{class:'primary',onclick:openAdd},icon('i-plus'),'양식 추가'));}
-  else if(r.page==='ai'){$('topTitle').textContent=AI_TITLE;$('topSub').textContent='사진을 찍으면 AI가 점검 글 초안을 쓰고, 담당자가 확인한 뒤 엑셀 증빙으로 저장합니다.';$('topIcon').setAttribute('href','#i-camera');$('topIc').style.background='#0891b2';
+  $('btnBack').hidden=r.page==='home';
+  if(r.page==='home'){$('topTitle').textContent=S.cfg.site||'건설현장 점검';$('topSub').textContent='점검할 양식을 고르세요';$('topIcon').setAttribute('href','#i-helmet');$('topIc').style.background='';
+    acts.push(h('button',{class:'phone',onclick:()=>$('btnLock').click()},'🔒 잠그기'));}
+  else if(r.page==='ai'){$('topTitle').textContent=AI_TITLE;$('topSub').textContent='사진 → AI 초안 → 확인 → 엑셀';$('topIcon').setAttribute('href','#i-camera');$('topIc').style.background=AI_COLOR;
     acts.push(h('button',{class:'primary',onclick:()=>AI.exportXlsx()},icon('i-doc'),'엑셀 저장'));}
   else{const t=r.tpl,rec=curRec(t);$('topTitle').textContent=t.name;$('topSub').textContent=[t.code,`점검 ${recsOf(t.id).length}건`,rec?`${rec.date} 기록 ${rec.status==='done'?'(완료)':'(작성 중)'}`:''].filter(Boolean).join(' · ');
     $('topIcon').setAttribute('href','#'+t.icon);$('topIc').style.background=t.color;
-    acts.push(h('button',{class:'primary',onclick:()=>newRecord(t)},icon('i-plus'),'새 점검'));
+    if(rec||S.tab[t.id]==='list')acts.push(h('button',{class:'primary',onclick:()=>newRecord(t)},icon('i-plus'),'새 점검'));
     acts.push(h('button',{onclick:printNow},icon('i-print'),rec?'인쇄 / PDF':'빈 양식 인쇄'));}
   $('topActs').replaceChildren(...acts);}
 function refresh(){const a=document.activeElement;const fid=a&&a.id&&$('panes').contains(a)?a.id:null;
@@ -240,42 +240,37 @@ function rerenderPane(){const y=window.scrollY;const r=route();if(r.page!=='tpl'
 window.addEventListener('hashchange',()=>{if(Sec.isOpen()){refresh();window.scrollTo(0,0);}});
 let pvT=null;function schedulePreview(){clearTimeout(pvT);pvT=setTimeout(renderPreviewOnly,250);}
 
-/* ======================= 홈 ======================= */
+/* ======================= 첫 화면: 양식 고르기 (휴대폰 기준) ======================= */
 function renderHome(box){box.replaceChildren();
-  const all=Object.values(S.recs),ym=TODAY.slice(0,7);
-  const month=all.filter(r=>r.date.startsWith(ym)).length,drafts=all.filter(r=>r.status==='draft'),opens=[];
+  const all=Object.values(S.recs),drafts=all.filter(r=>r.status==='draft').sort((a,b)=>b.updated.localeCompare(a.updated)),opens=[];
   for(const r of all){for(const s of r.t.sections)if(s.type==='check')for(const it of s.items){const c=r.c[it.id];if(c&&c.r===s.bad&&!c.ad)opens.push({r,it,c});}}
-  const d=new Date();
-  box.append(h('div',{class:'hbanner'},h('div',null,h('small',null,`${iso(d)} (${DOW[d.getDay()]})`),h('h2',{text:S.cfg.site||'현장명을 입력하세요'}),h('p',{text:[S.cfg.company,S.cfg.inspector&&('점검자 '+S.cfg.inspector)].filter(Boolean).join(' · ')||'왼쪽 아래 [현장 정보]에서 현장명·점검자를 입력할 수 있어요.'})),
-    h('div',{class:'hb-kpi'},h('div',null,h('small',null,'이번 달 점검'),h('b',{text:month})),h('div',null,h('small',null,'작성 중'),h('b',{text:drafts.length})),h('div',null,h('small',null,'미조치 지적'),h('b',{text:opens.length,style:opens.length?'color:#ffb4a8':''})))));
-  const tiles=h('div',{class:'tiles'});
-  for(const t of S.tpls.filter(x=>!x.hidden)){const rs=recsOf(t.id),last=rs[0];
-    tiles.append(h('button',{class:'tile',onclick:()=>go('#f-'+t.id)},h('span',{class:'ti',style:`background:${t.color}`},icon(t.icon)),h('b',{text:t.name}),h('small',{text:last?`최근 ${md(last.date)} · ${rs.length}건`:'아직 기록 없음'})));}
-  tiles.append(h('button',{class:'tile addt',onclick:openAdd},icon('i-plus'),h('b',null,'양식 추가'),h('small',null,'기본 양식 또는 직접 만들기')));
-  const left=h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'점검 양식'),h('span',{class:'small',text:'눌러서 점검 시작'})),tiles);
-  const rec=all.sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,10);
   const open=r=>{S.cur[r.tpl]=r.id;S.tab[r.tpl]='write';go('#f-'+r.tpl);};
-  const recent=h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'최근 점검')),rec.length?h('ul',{class:'hlist'},...rec.map(r=>{const t=tplOf(r.tpl);return h('li',null,h('a',{href:'#',onclick:e=>{e.preventDefault();open(r);}},h('span',{class:'dt',text:md(r.date)}),h('span',{class:'tx',text:(t?t.name:r.t.name)+(recLabel(r)?' — '+recLabel(r):'')}),...statusChips(r).slice(0,1)));})):h('div',{class:'empty',text:'아직 점검 기록이 없어요.'}));
-  const ob=h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'미조치 지적사항'),h('span',{class:'small',text:opens.length+'건'})),
-    opens.length?h('ul',{class:'hlist'},...opens.slice(0,12).map(o=>h('li',null,h('a',{href:'#',onclick:e=>{e.preventDefault();open(o.r);}},h('span',{class:'dt',text:md(o.r.date)}),h('span',{class:'tx',text:o.it.text+(o.c.n?' — '+o.c.n:'')}),h('span',{class:'chip c-bad',text:'미조치'}))))):h('div',{class:'empty',text:'미조치 지적사항이 없어요.'}));
-  const sto=h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'🔒 보안')),h('div',{class:'small',text:Sec.mode()==='fs'?`모든 양식·기록·사진은 저장 폴더 "${Sec.folderName()}" 안에 AES-256으로 암호화된 파일로만 저장되고, 서버로 전송되지 않아요.`:'모든 양식·기록·사진은 이 브라우저 안에 AES-256으로 암호화되어 저장되고, 서버로 전송되지 않아요. 휴대폰을 잃어버리거나 브라우저 기록을 지우면 사라지니 [보안 설정 → 암호화 백업]을 자주 만들어 주세요.'}));
-  Sec.usage().then(u=>{if(u&&u.quota)sto.append(h('div',{class:'small',text:`사용 중인 저장 공간: ${(u.used/1048576).toFixed(1)}MB`}));});
-  box.append(h('div',{class:'hgrid'},h('div',{style:'display:grid;gap:16px;min-width:0'},left,recent),h('div',{style:'display:grid;gap:16px;min-width:0'},ob,sto)));}
+  const start=t=>{const c=curRec(t);if(c&&c.status==='done')delete S.cur[t.id];S.tab[t.id]='write';go('#f-'+t.id);};
+  const pick=(name,sub,ic,color,n,on)=>h('button',{type:'button',class:'pick',onclick:on},h('span',{class:'ti',style:'background:'+color},icon(ic)),h('span',{class:'pk'},h('b',{text:name}),h('small',{text:sub})),n?h('span',{class:'chip c-warn',text:n}):null,h('span',{class:'go','aria-hidden':'true',text:'›'}));
+  const un=AI.unconfirmed(),row=t=>{const rs=recsOf(t.id),d=rs.filter(r=>r.status==='draft').length;return pick(t.name,rs.length?`최근 ${md(rs[0].date)} · ${rs.length}건`:'아직 기록 없음',t.icon,t.color,d?`작성 중 ${d}`:'',()=>start(t));};
+  const hid=S.tpls.filter(t=>t.hidden);
+  box.append(h('div',{class:'picks'},pick(AI_TITLE,'사진을 찍으면 AI가 글 초안을 써요','i-camera',AI_COLOR,un?`미확인 ${un}`:'',()=>go('#ai')),
+    ...S.tpls.filter(t=>!t.hidden).map(row),h('button',{type:'button',class:'pick addt',onclick:openAdd},icon('i-plus'),'양식 추가')));
+  if(hid.length)box.append(h('details',{class:'det'},h('summary',null,`숨긴 양식 ${hid.length}개`),h('div',{class:'picks'},...hid.map(row))));
+  const link=(r,tx,chip)=>h('li',null,h('a',{href:'#f-'+r.tpl,onclick:e=>{e.preventDefault();open(r);}},h('span',{class:'dt',text:md(r.date)}),h('span',{class:'tx',text:tx}),chip));
+  const list=(title,items)=>h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,title)),h('ul',{class:'hlist'},...items));
+  if(drafts.length)box.append(list('이어서 하기',drafts.slice(0,5).map(r=>{const t=tplOf(r.tpl);return link(r,(t?t.name:r.t.name)+(recLabel(r)?' — '+recLabel(r):''),h('span',{class:'chip c-warn',text:'작성 중'}));})));
+  if(opens.length)box.append(list(`미조치 지적사항 ${opens.length}건`,opens.slice(0,12).map(o=>link(o.r,o.it.text+(o.c.n?' — '+o.c.n:''),h('span',{class:'chip c-bad',text:'미조치'})))));
+  box.append(h('div',{class:'row2 phone hset'},h('button',{type:'button',onclick:()=>$('btnCfg').click()},'현장 정보'),h('button',{type:'button',onclick:()=>$('btnSec').click()},'보안 설정·백업')),
+    h('div',{class:'small',text:Sec.mode()==='fs'?`🔒 저장 폴더 "${Sec.folderName()}"에 암호화해 저장합니다.`:'🔒 이 기기 안에만 암호화해 저장합니다. 기기를 바꾸거나 브라우저 기록을 지우면 사라지니 백업을 자주 해 주세요.'}));}
 
 /* ======================= 양식 화면 (작성 · 기록 · 양식 편집) ======================= */
 function renderWork(tpl){const tabId=S.tab[tpl.id]||'write';const tabs=$('tabs');tabs.replaceChildren();
   const n=recsOf(tpl.id).length;
   for(const [id,label] of [['write','작성'],['list',`기록 (${n})`],['edit','양식 편집']])tabs.append(h('button',{role:'tab','aria-selected':String(id===tabId),onclick:()=>{S.tab[tpl.id]=id;refresh();}},label));
   const pane=h('div',{class:'pane'});
-  if(Sec.mode()==='idb')pane.append(h('div',{class:'warnbox'},h('span',null,'이 브라우저 안에 암호화해서 저장 중입니다. 휴대폰을 바꾸거나 브라우저 기록을 지우면 사라지니 [보안 설정 → 암호화 백업]을 자주 만들어 주세요.')));
   if(tabId==='write')renderWrite(pane,tpl);else if(tabId==='list')renderList(pane,tpl);else renderEdit(pane,tpl);
   $('panes').replaceChildren(pane);}
 
 /* ---------- 작성 ---------- */
 function renderWrite(pane,tpl){const rec=curRec(tpl);
   if(!rec){const rs=recsOf(tpl.id),dr=rs.filter(r=>r.status==='draft');
-    pane.append(h('div',{class:'card'},h('h3',null,'새 점검'),h('div',{class:'hint',text:'[새 점검 시작]을 누르면 오늘 날짜로 점검표가 만들어집니다. 입력하는 즉시 암호화되어 저장돼요.'}),
-      h('button',{class:'primary block ib',style:'padding:14px',onclick:()=>newRecord(tpl)},icon('i-plus'),'새 점검 시작')));
+    pane.append(h('div',{class:'card'},h('h3',null,'새 점검'),h('button',{class:'primary block ib',style:'padding:14px',onclick:()=>newRecord(tpl)},icon('i-plus'),'새 점검 시작')));
     if(dr.length)pane.append(h('div',{class:'card'},h('h3',null,'작성 중인 점검'),recList(dr.slice(0,8),tpl)));
     else if(rs.length)pane.append(h('div',{class:'card'},h('h3',null,'최근 점검'),recList(rs.slice(0,5),tpl)));
     return;}
@@ -352,7 +347,7 @@ function renderEdit(pane,tpl){
   const idx=S.tpls.indexOf(tpl);
   const mv=d=>{const j=idx+d;if(j<0||j>=S.tpls.length)return;S.tpls.splice(idx,1);S.tpls.splice(j,0,tpl);saveTpls();refresh();};
   pane.append(h('div',{class:'card'},h('h3',null,'양식 정보'),
-    h('label',{class:'f'},'양식 이름 (왼쪽 메뉴·문서 제목)',h('input',{id:'eName',value:tpl.name,maxLength:60,oninput:e=>{tpl.name=e.target.value.trim()||'이름 없는 양식';tplChanged(tpl);}})),
+    h('label',{class:'f'},'양식 이름 (목록·문서 제목)',h('input',{id:'eName',value:tpl.name,maxLength:60,oninput:e=>{tpl.name=e.target.value.trim()||'이름 없는 양식';tplChanged(tpl);}})),
     h('div',{class:'row2'},h('label',{class:'f'},'양식 번호 (문서 왼쪽 위 칸)',h('input',{id:'eCode',value:tpl.code,maxLength:20,placeholder:'예: 별지 1',oninput:e=>{tpl.code=e.target.value;tplChanged(tpl);}})),
       h('label',{class:'f'},'아이콘',sel(ICONS.map(i=>[i[0],i[1]]),tpl.icon,v=>{tpl.icon=v;tplChanged(tpl);}))),
     h('div',{class:'pal',role:'group','aria-label':'색'},...COLORS.map(c=>h('button',{type:'button',style:`background:${c}`,'aria-pressed':String(tpl.color===c),'aria-label':c,onclick:()=>{tpl.color=c;tplChanged(tpl,true);}}))),
@@ -524,7 +519,7 @@ async function printNow(){const r=route();if(r.page!=='tpl')return;await flushAl
 
 /* ======================= 양식 추가 ======================= */
 function openAdd(){const box=$('presetList');box.replaceChildren();$('addMsg').textContent='';$('tplFile').value='';
-  const add=async p=>{const t=makeTpl(p);S.tpls.push(t);if(!await saveTpls(true)){S.tpls.pop();return;}$('dAdd').close();S.tab[t.id]=p===blank?'edit':'write';go('#f-'+t.id);setStatus(`"${t.name}" 양식을 왼쪽 메뉴에 추가했습니다.`,4000);};
+  const add=async p=>{const t=makeTpl(p);S.tpls.push(t);if(!await saveTpls(true)){S.tpls.pop();return;}$('dAdd').close();S.tab[t.id]=p===blank?'edit':'write';go('#f-'+t.id);setStatus(`"${t.name}" 양식을 추가했습니다.`,4000);};
   const blank=BLANK();
   box.append(h('button',{type:'button',onclick:()=>add(blank)},h('span',{class:'ti',style:'background:#475569'},icon('i-plus')),h('b',null,'빈 양식에서 직접 만들기'),h('small',null,'칸 이름·점검 항목·사진 칸을 직접 정합니다. 받은 양식 항목을 붙여넣기 쉬워요.')));
   for(const f of PRESETS){const p=f();box.append(h('button',{type:'button',onclick:()=>add(p)},h('span',{class:'ti',style:`background:${p.color}`},icon(p.icon)),h('b',{text:p.name}),h('small',{text:p.desc})));}
