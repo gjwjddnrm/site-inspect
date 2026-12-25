@@ -30,7 +30,7 @@
   --ok-bg:#163327; --warn-bg:#3a2d10; --bad-bg:#3c1c1a; --info-bg:#172a42; color-scheme:dark}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{height:100%}
+html,body{height:100%;overscroll-behavior-y:none}
 body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;margin:0;-webkit-text-size-adjust:100%}
 .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
 button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 12px;font-weight:500;touch-action:manipulation}
@@ -269,7 +269,7 @@ details.det div{white-space:pre-wrap;margin-top:4px;line-height:1.5;background:v
 .aihead .seg button{min-width:52px;padding:9px 4px}
 .badge2{margin-left:4px;font-size:10px;font-family:var(--mono);background:var(--accent);color:#fff;border-radius:999px;padding:0 6px}
 .ainote{font-size:12px;color:var(--muted);margin:0;line-height:1.5}
-.aitabs{position:static;background:transparent;padding:0}
+.aitabs{position:static;background:transparent;padding:0}.aitabs button{white-space:nowrap;padding-left:2px;padding-right:2px}
 .aibody{display:grid;gap:12px}
 .aicard{grid-template-columns:1fr;gap:10px}
 @media(min-width:760px){.aicard{grid-template-columns:280px 1fr}}
@@ -285,6 +285,8 @@ details.det div{white-space:pre-wrap;margin-top:4px;line-height:1.5;background:v
 .seg .st-chk[aria-pressed="true"]{background:var(--info);border-color:var(--info)}
 .aiissue{display:grid;gap:8px}
 .aierr{color:var(--bad);font-size:13px;margin:0}
+.top .acts .rld{font-size:18px;line-height:1;padding:8px 12px}
+.pastrow{display:grid;gap:6px;padding:12px 0;border-top:1px solid var(--line)}.pastrow small{color:var(--muted)}
 .aicard .aigrid.it{grid-template-columns:88px minmax(0,1fr)}
 .aiorig{font-size:13px;color:var(--muted)}
 .aiorig dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0 0}
@@ -530,8 +532,8 @@ form.dlg h3{margin:0;font-size:17px}
 </form></dialog>
 
 <script src="sec.js?v=c8c6675477" integrity="sha384-AMJkXLsjP67frKn+TldcShoQlA9gucJ/qlEbquNp/pJLLCL8kERV6ZVHFlodky4H" crossorigin="anonymous"></script>
-<script src="ai-core.js?v=d10b16d821" integrity="sha384-B52Mm4aQPQoGKBzirdzeOq1c1Y2wCwO9rllNCvdpJ9gQiLViOOJEoRLlG7ZP4hRM" crossorigin="anonymous"></script>
-<script src="ai.js?v=6876e16c35" integrity="sha384-xM1zYBU7TDpv9fqt2dMbmejhhkWV62A/ke4ARorNMWklYcLxUBzFRKfldJzb2QT9" crossorigin="anonymous"></script>
-<script src="app.js?v=f7e5c82efc" integrity="sha384-EZ9LWt5/Mmb8FL6N19uk8ctLQCA7Xn9KA9KNYynPXhLJAvOx0Kwi+TAZ1PDxWPa8" crossorigin="anonymous"></script>
+<script src="ai-core.js?v=d3615f725c" integrity="sha384-ZLW6OwOpEJcRDq1CnLLcZkrCuFou1IRKGaJ+tDKSauuKzzmIr9qLyRDSjv0I3rrF" crossorigin="anonymous"></script>
+<script src="ai.js?v=0bd3f79240" integrity="sha384-ntLiV9lAYhTgVZ1v/BV7JDKP48SjeC5RVArfVgexK5YWtii3QaAzf9NwiJlTMmh+" crossorigin="anonymous"></script>
+<script src="app.js?v=d8636e4264" integrity="sha384-ofFd2dFUYRMF8oiH7UA9XMGToJYlleiq6/87/2kyiyobUNo+NA/FLR3lZSnLDF1s" crossorigin="anonymous"></script>
 </body>
 </html>

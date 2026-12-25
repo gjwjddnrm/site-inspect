@@ -205,7 +205,7 @@ const runsXml=v=>v.map(r=>`<r><rPr>${r.b?'<b/>':''}<sz val="${r.s||10}"/>${r.c?`
    opts: cols 열 너비, margins [왼,오,위,아래,머리글,바닥글], landscape, fit:'page'(한 쪽에 맞춤)|'width', footer(쪽 번호), printArea */
 function Sheet(name,{landscape=false,cols=[],margins=[0.4,0.4,0.5,0.5,0.3,0.3],fit='width',footer=true,printArea=''}={}){
   const cells=new Map(),heights={},merges=[],images=[],breaks=[];
-  const sh={name,landscape,cols,margins,fit,footer,printArea,cells,heights,merges,images,breaks,row:0,
+  const sh={colPx:c=>Math.trunc((256*(cols[c]||8.43)+18)/256*7),rowPx:r=>Math.round((heights[r]||16.5)*96/72),name,landscape,cols,margins,fit,footer,printArea,cells,heights,merges,images,breaks,row:0,
     set(r,c,v,st){cells.set(r*1000+c,{r,c,v,st:st||'def'});},
     /* 합친 칸: 테두리가 모든 칸에 그려지도록 빈 칸에도 같은 서식 */
     box(r1,c1,r2,c2,v,st){for(let r=r1;r<=r2;r++)for(let c=c1;c<=c2;c++)sh.set(r,c,r===r1&&c===c1?v:'',st);if(r2>r1||c2>c1)merges.push(ref(r1,c1)+':'+ref(r2,c2));},
@@ -219,13 +219,13 @@ function Sheet(name,{landscape=false,cols=[],margins=[0.4,0.4,0.5,0.5,0.3,0.3],f
        왼쪽 위·오른쪽 아래를 모두 칸에 묶어서(twoCellAnchor) 글꼴·화면 배율로 칸 너비가 달라져도 칸을 넘지 않음.
        칸 너비는 엑셀 계산식(기본 글꼴 맑은 고딕 10 → 숫자 너비 7px) */
     pic(r1,c1,r2,c2,data,pad){const sz=jpegSize(data);if(!sz)return;pad=pad==null?6:pad;
-      const colPx=c=>Math.trunc((256*(cols[c]||8.43)+18)/256*7),rowPx=r=>Math.round((heights[r]||16.5)*96/72);
+      const {colPx,rowPx}=sh;
       let x0=0;for(let c=0;c<c1;c++)x0+=colPx(c);let y0=0;for(let r=0;r<r1;r++)y0+=rowPx(r);
       let bw=0;for(let c=c1;c<=c2;c++)bw+=colPx(c);let bh=0;for(let r=r1;r<=r2;r++)bh+=rowPx(r);
       const k=Math.min((bw-pad*2)/sz.w,(bh-pad*2)/sz.h);const w=Math.max(1,Math.floor(sz.w*k)),hh=Math.max(1,Math.floor(sz.h*k));
       const x=x0+Math.floor((bw-w)/2),y=y0+Math.floor((bh-hh)/2);
       const at=(x,y)=>{let c=0,r=0;while(c<cols.length-1&&x>=colPx(c)){x-=colPx(c);c++;}while(y>=rowPx(r)&&r<10000){y-=rowPx(r);r++;}return{c,r,dx:x*9525,dy:y*9525};};
-      images.push({data,from:at(x,y),to:at(x+w,y+hh),cx:w*9525,cy:hh*9525});}};
+      images.push({data,x,y,w,h:hh,from:at(x,y),to:at(x+w,y+hh),cx:w*9525,cy:hh*9525});}};
   return sh;}
 function sheetXml(sh,drawRel,styles){
   const rows=new Map();for(const x of sh.cells.values()){if(!rows.has(x.r))rows.set(x.r,[]);rows.get(x.r).push(x);}
@@ -268,7 +268,7 @@ function xlsx(sheets){
    d = {sheet, items(그 공종 점검항목), group(점검 제목), texts, perf(monthly 결과), img: id→Uint8Array, screen(플랫폼 화면 JPEG), now} */
 const ymLabel=ym=>`'${ym.slice(2,4)}년 ${+ym.slice(5,7)}월`;
 const fmtAt=x=>{if(!x)return'';const d=new Date(x);if(isNaN(d))return String(x).slice(0,16);const p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;};
-function evidenceBook(d){
+function evidenceSheets(d){
   const sh=d.sheet,T=d.texts,tr=sh.trade,ps=(sh.photos||[]).filter(live).sort((a,b)=>a.no-b.no),ok=ps.filter(confirmed);
   const rows=checklist(sh,d.items),img=id=>d.img&&d.img[id];
   const book=[];
@@ -380,8 +380,24 @@ function evidenceBook(d){
       const L=Math.max(((a&&a.issue)||'').length/28,((a&&a.text)||'').length/24,(p.text||'').length/24,1);S.h(r,Math.max(32,13*Math.ceil(L)+10));r++;});
     if(!ps.length){S.box(r,0,r,8,'사진 없음','val');S.h(r,24);}
     book.push(S);}
-  return xlsx(book);}
+  return book;}
+const evidenceBook=d=>xlsx(evidenceSheets(d));
 
-const api={buildPrompt,batchPrompt,parsePasted,alignResults,TRADES,ST,RES,DEFAULT_ITEMS,DEFAULT_TEXTS,cleanAi,confirmed,live,itemResult,sheetItems,checklist,summary,monthly,exifDate,jpegSize,crc32,zip,xlsx,Sheet,evidenceBook,X};
+/* ---------- PDF (한 쪽 = JPEG 그림 1장) ----------  pages: [{jpg:Uint8Array, w,h(px), land}] */
+function pdf(pages,title){
+  const parts=[],off=[];let n=0;const put=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);n+=b.length;};
+  const obj=(i,...x)=>{off[i]=n;put(i+' 0 obj\n');x.forEach(put);put('\nendobj\n');};
+  const hex=[...String(title||'')].flatMap(c=>c.length>1?[c.charCodeAt(0),c.charCodeAt(1)]:[c.charCodeAt(0)]).map(c=>c.toString(16).padStart(4,'0')).join('');
+  put('%PDF-1.4\n');put(new Uint8Array([37,226,227,207,211,10]));
+  obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,`<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_,i)=>`${4+i*3} 0 R`).join(' ')}]>>`);obj(3,`<</Title<FEFF${hex}>>>`);
+  pages.forEach((p,i)=>{const k=4+i*3,[W,H]=p.land?[841.89,595.28]:[595.28,841.89],c=`q ${W} 0 0 ${H} 0 0 cm /I Do Q`;
+    obj(k,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${H}]/Resources<</XObject<</I ${k+2} 0 R>>>>/Contents ${k+1} 0 R>>`);
+    obj(k+1,`<</Length ${c.length}>>stream\n${c}\nendstream`);
+    obj(k+2,`<</Type/XObject/Subtype/Image/Width ${p.w}/Height ${p.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${p.jpg.length}>>stream\n`,p.jpg,'\nendstream');});
+  const N=4+pages.length*3,x=n;put(`xref\n0 ${N}\n0000000000 65535 f \n`);for(let i=1;i<N;i++)put(String(off[i]).padStart(10,'0')+' 00000 n \n');
+  put(`trailer\n<</Size ${N}/Root 1 0 R/Info 3 0 R>>\nstartxref\n${x}\n%%EOF\n`);
+  const out=new Uint8Array(n);let o=0;for(const b of parts){out.set(b,o);o+=b.length;}return out;}
+
+const api={buildPrompt,batchPrompt,parsePasted,alignResults,TRADES,ST,RES,DEFAULT_ITEMS,DEFAULT_TEXTS,cleanAi,confirmed,live,itemResult,sheetItems,checklist,summary,monthly,exifDate,jpegSize,crc32,zip,xlsx,Sheet,evidenceBook,evidenceSheets,pdf,spec,X};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SIAiCore=Object.freeze(api);
 })(typeof self!=='undefined'?self:this);

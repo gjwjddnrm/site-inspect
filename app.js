@@ -226,12 +226,15 @@ function renderChrome(){const r=route();
   if(r.page==='home'){$('topTitle').textContent=S.cfg.site||'건설현장 점검';$('topSub').textContent='점검할 양식을 고르세요';$('topIcon').setAttribute('href','#i-helmet');$('topIc').style.background='';
     acts.push(h('button',{class:'phone',onclick:()=>$('btnLock').click()},'🔒 잠그기'));}
   else if(r.page==='ai'){$('topTitle').textContent=AI_TITLE;$('topSub').textContent='사진 → AI 초안 → 확인 → 엑셀';$('topIcon').setAttribute('href','#i-camera');$('topIc').style.background=AI_COLOR;
-    acts.push(h('button',{class:'primary',onclick:()=>AI.exportXlsx()},icon('i-doc'),'엑셀 저장'));}
+    acts.push(h('button',{class:'primary',onclick:()=>AI.exportFile('xlsx')},icon('i-doc'),'엑셀 저장'),h('button',{onclick:()=>AI.exportFile('pdf')},icon('i-doc'),'PDF 저장'));}
   else{const t=r.tpl,rec=curRec(t);$('topTitle').textContent=t.name;$('topSub').textContent=[t.code,`점검 ${recsOf(t.id).length}건`,rec?`${rec.date} 기록 ${rec.status==='done'?'(완료)':'(작성 중)'}`:''].filter(Boolean).join(' · ');
     $('topIcon').setAttribute('href','#'+t.icon);$('topIc').style.background=t.color;
     if(rec||S.tab[t.id]==='list')acts.push(h('button',{class:'primary',onclick:()=>newRecord(t)},icon('i-plus'),'새 점검'));
     acts.push(h('button',{onclick:printNow},icon('i-print'),rec?'인쇄 / PDF':'빈 양식 인쇄'));}
+  acts.push(h('button',{class:'rld',title:'새로고침','aria-label':'새로고침',onclick:reloadNow},'↻'));
   $('topActs').replaceChildren(...acts);}
+/* 새로고침은 이 버튼으로만 (당겨서 새로고침은 index.html에서 끔). 쓰던 내용을 먼저 저장 */
+async function reloadNow(){if(AI.busy()){setStatus('AI가 글을 쓰고 있습니다. 끝난 뒤 새로고침하세요.',4000);return;}setStatus('저장하고 새로고침합니다…');await flushAll();location.reload();}
 function refresh(){const a=document.activeElement;const fid=a&&a.id&&$('panes').contains(a)?a.id:null;
   renderMenu();renderChrome();const r=route();$('mainBody').hidden=r.page!=='tpl';$('home').hidden=r.page==='tpl';
   if(r.page==='home')renderHome($('home'));else if(r.page==='ai')AI.render($('home'));else{renderWork(r.tpl);renderPreviewOnly();}

@@ -61,7 +61,7 @@ function cleanPhoto(p,ids){if(!p||!RID.test(p.pid||''))return null;
     due:DATE.test(p.due||'')?p.due:'',doneAt:DATE.test(p.doneAt||'')?p.doneAt:'',doneBy:s(p.doneBy,30),deleted:p.deleted?s(p.deleted,40):''};}
 function cleanSheet(o){if(!o||!RID.test(o.id||'')||!YM.test(o.month||'')||!TRADES.includes(o.trade))return null;
   const ids=new Set(itemsOf(o.trade).map(x=>x.id));
-  const sh={id:o.id,site:s(o.site,60),month:o.month,trade:o.trade,seq:Number.isInteger(o.seq)?o.seq:0,photos:[],ck:{},created:s(o.created,40),updated:s(o.updated,40)};
+  const sh={id:o.id,site:s(o.site,60),month:o.month,trade:o.trade,seq:Number.isInteger(o.seq)?o.seq:0,photos:[],ck:{},created:s(o.created,40),updated:s(o.updated,40),arch:s(o.arch,40),purged:!!o.purged};
   for(const p of Array.isArray(o.photos)?o.photos.slice(0,500):[]){const c=cleanPhoto(p,ids);if(c)sh.photos.push(c);}
   sh.seq=Math.max(sh.seq,...sh.photos.map(p=>p.no),0);sh.photos.forEach(p=>{if(!p.no)p.no=++sh.seq;});
   if(o.ck&&typeof o.ck==='object')for(const [k,v] of Object.entries(o.ck))if(IID.test(k)&&v&&RES.includes(v.r))sh.ck[k]={r:v.r};
@@ -71,19 +71,40 @@ function saveSheet(sh,now){sh.updated=nowIso();clearTimeout(A.timers.get(sh.id))
   if(now)return go();A.timers.set(sh.id,setTimeout(go,500));}
 async function flush(){for(const id of [...A.timers.keys()]){const sh=A.sheets[id];if(sh)await saveSheet(sh,true);}}
 function sheetFor(site,month,trade,create){
-  let sh=Object.values(A.sheets).find(x=>x.site===site&&x.month===month&&x.trade===trade);
-  if(!sh&&create){sh={id:TODAY.replace(/-/g,'')+'-'+rid(),site,month,trade,seq:0,photos:[],ck:{},created:nowIso(),updated:nowIso()};A.sheets[sh.id]=sh;}
+  let sh=Object.values(A.sheets).find(x=>!x.arch&&x.site===site&&x.month===month&&x.trade===trade);
+  if(!sh&&create){sh={id:TODAY.replace(/-/g,'')+'-'+rid(),site,month,trade,seq:0,photos:[],ck:{},created:nowIso(),updated:nowIso(),arch:'',purged:false};A.sheets[sh.id]=sh;}
   return sh||null;}
-const curSheet=create=>sheetFor(A.cur.site,A.cur.month,A.cur.trade,create);
+const curSheet=create=>A.force&&!create?A.force:sheetFor(A.cur.site,A.cur.month,A.cur.trade,create);
 const live=sh=>sh?sh.photos.filter(p=>!p.deleted):[];
+
+/* ---------- 지난 기록 (엑셀 저장 뒤 비운 것) ----------
+   엑셀을 저장하면 작성 화면을 비우고 '지난 기록'으로 옮김. 파일이 잘못됐을 때 다시 꺼낼 수 있게 사진은 30일 뒤에 지움.
+   글·확인 기록은 월별 실적 계산에 필요해서 남김 */
+const KEEP_DAYS=30;
+async function purge(sh){for(const p of sh.photos)await delPhoto(p.pid);sh.purged=true;await saveSheet(sh,true);}
+async function archive(sh){if(A.undo)await A.undo.commit();sh.arch=nowIso();await saveSheet(sh,true);A.tab='photos';render();X.menu();window.scrollTo(0,0);}
+async function reopen(sh){
+  const cur=sheetFor(sh.site,sh.month,sh.trade,false);
+  if(cur&&live(cur).length){setStatus(`${sh.site} · ${sh.month} · ${sh.trade}에 작성 중인 사진이 있습니다. 먼저 엑셀로 저장하거나 지운 뒤 다시 여세요.`,6000);return;}
+  if(cur){clearTimeout(A.timers.get(cur.id));A.timers.delete(cur.id);delete A.sheets[cur.id];await guard(()=>Sec.remove(PATH.sheet(cur.id)));}
+  sh.arch='';await saveSheet(sh,true);Object.assign(A.cur,{site:sh.site,month:sh.month,trade:sh.trade});A.tab='photos';render();X.menu();window.scrollTo(0,0);setStatus('다시 열었습니다. 고친 뒤 엑셀을 다시 저장하세요.',4000);}
+function pastView(){const box=h('div',{class:'card'});const list=Object.values(A.sheets).filter(x=>x.arch).sort((a,b)=>b.arch.localeCompare(a.arch));
+  box.append(h('p',{class:'hint',text:`엑셀로 저장한 기록입니다. 사진은 저장하고 ${KEEP_DAYS}일 뒤 자동으로 지워지고, 월별 실적 계산에 필요한 글만 남습니다.`}));
+  for(const x of list){const ps=live(x),open=ps.filter(p=>(p.status==='bad'||p.status==='chk')&&!p.doneAt).length,d=new Date(new Date(x.arch).getTime()+KEEP_DAYS*864e5);
+    box.append(h('div',{class:'pastrow'},h('b',{text:`${x.month.replace('-','년 ')}월 · ${x.trade} · 사진 ${ps.length}장`}),
+      h('small',{text:`${x.site} · 저장 ${fmt(x.arch)} · ${x.purged?'사진 지워짐':`사진은 ${d.getMonth()+1}/${d.getDate()}에 지워짐`}`+(open?` · 조치 안 된 것 ${open}건`:'')}),
+      x.purged?null:h('div',{class:'flex'},h('button',{type:'button',onclick:()=>build(x,itemsOf(x.trade),'xlsx')},'엑셀'),h('button',{type:'button',onclick:()=>build(x,itemsOf(x.trade),'pdf')},'PDF'),h('button',{type:'button',onclick:()=>reopen(x)},'다시 열기'),h('span',{class:'sp'}),
+        armed(h('button',{type:'button',class:'danger'},'사진 지우기'),'사진 지우기','한 번 더 누르면 지움',async()=>{await purge(x);render();setStatus('사진을 지웠습니다.',2500);}))));}
+  return box;}
 
 async function load(){
   A.cfg=cleanCfg(await Sec.readJSON(PATH.cfg));A.sheets={};
   for(const p of await Sec.list('AI/사진대지')){try{const sh=cleanSheet(await Sec.readJSON(p));if(!sh)continue;
       /* 지난번에 '되돌리기' 시간 안에 잠겨 남은 삭제 표시는 여기서 정리 */
       const gone=sh.photos.filter(x=>x.deleted);if(gone.length){for(const g of gone)await delPhoto(g.pid);sh.photos=sh.photos.filter(x=>!x.deleted);await saveSheet(sh,true);}
-      A.sheets[sh.id]=sh;}catch(e){console.error(e);}}
-  A.cur.site=A.cur.site||S.cfg.site||A.cfg.texts.site;}
+      A.sheets[sh.id]=sh;
+      if(sh.arch&&!sh.purged&&Date.now()-new Date(sh.arch)>KEEP_DAYS*864e5)await purge(sh);}catch(e){console.error(e);}}
+  if(!A.picked)A.cur.site=S.cfg.site||A.cfg.texts.site;}
 
 /* ---------- 사진 넣기 ---------- */
 async function shotDate(file){
@@ -241,7 +262,7 @@ function chips(sum){return h('div',{class:'flex aisum'},
 function render(box){if(box)root=box;if(!root)return;cards.clear();const sh=curSheet(false),items=itemsOf(A.cur.trade);
   const sum=sh?C.summary(sh,items):{photos:0,unconfirmed:0,bad:0,chk:0,unchecked:C.sheetItems({photos:[],ck:{}},items).length,items:C.sheetItems({photos:[],ck:{}},items).length,openActs:0};
   const sites=new Set([A.cur.site,S.cfg.site,A.cfg.texts.site,...Object.values(A.sheets).map(x=>x.site)].filter(Boolean));
-  const siteIn=h('input',{id:'aiSite',list:'aiSites',value:A.cur.site,maxLength:60,placeholder:'현장명',onchange:e=>{A.cur.site=e.target.value.trim();render();}});
+  const siteIn=h('input',{id:'aiSite',list:'aiSites',value:A.cur.site,maxLength:60,placeholder:'현장명',onchange:e=>{A.cur.site=e.target.value.trim();A.picked=true;render();}});
   const monthIn=h('input',{id:'aiMonth',type:'month',value:A.cur.month,onchange:e=>{if(YM.test(e.target.value)){A.cur.month=e.target.value;render();}}});
   const tradeSeg=h('div',{class:'seg',role:'group','aria-label':'공종'},...TRADES.map(t=>{const x=sheetFor(A.cur.site,A.cur.month,t,false);const n=x?live(x).filter(p=>!p.conf).length:0;
     return h('button',{type:'button','aria-pressed':String(A.cur.trade===t),onclick:()=>{A.cur.trade=t;render();}},t,n?h('span',{class:'badge2',title:'미확인',text:n}):null);}));
@@ -256,13 +277,14 @@ function render(box){if(box)root=box;if(!root)return;cards.clear();const sh=curS
     h('p',{class:'ainote',text:A.cfg.mode==='app'?`📷 AI 글은 내 ${aiLabel()} 앱에 사진을 보내 받습니다(추가 비용 없음). 사진과 기록은 이 기기에만 암호화되어 남습니다.`
       :`📷 사진은 AI 분석을 위해 외부 AI(${prov().name})로 전송됩니다.`+' 사진과 기록은 이 기기에만 암호화되어 남습니다.'+(A.cfg.code?'':' · AI 설정에서 팀 접속 코드를 넣어야 AI가 글을 씁니다.')}),
     chips(sum));
-  const tabs=h('div',{class:'tabs aitabs',role:'tablist'},...[['photos',`사진 ${sum.photos}`],['check','체크리스트'],['acts',`조치 ${sum.openActs||''}`.trim()]].map(([k,l])=>
+  const tabs=h('div',{class:'tabs aitabs',role:'tablist'},...[['photos',`사진 ${sum.photos}`],['check','체크리스트'],['acts',`조치 ${sum.openActs||''}`.trim()],...(Object.values(A.sheets).some(x=>x.arch)?[['past','지난 기록']]:[])].map(([k,l])=>
     h('button',{type:'button',role:'tab','aria-selected':String(A.tab===k),onclick:()=>{A.tab=k;render();}},l)));
   const body=h('div',{class:'aibody'});
   if(A.tab==='photos'){const ps=live(sh).slice().sort((a,b)=>b.no-a.no);
     if(!ps.length)body.append(h('div',{class:'empty',text:'아직 사진이 없습니다. [촬영] 또는 [앨범]으로 사진을 넣으세요.'}));
     for(const p of ps)body.append(card(sh,p));}
   else if(A.tab==='check')body.append(checkView(sh,items));
+  else if(A.tab==='past')body.append(pastView());
   else body.append(actView(sh));
   root.replaceChildren(head,tabs,body);}
 
@@ -379,34 +401,39 @@ function settings(){
       if(await saveCfg()){d.close();render();setStatus('AI 설정을 저장했습니다.',2500);}}})]);}
 
 /* ---------- 엑셀 ---------- */
-async function exportXlsx(){
+async function exportFile(kind){
+  const pdf=kind==='pdf',word=pdf?'PDF':'엑셀';
   await flush();const sh=curSheet(false),items=itemsOf(A.cur.trade);
-  if(!sh||!live(sh).length){setStatus('이 현장·월·공종에 사진이 없습니다.',3000);return;}
+  if(!sh||!live(sh).length){setStatus('이 현장·월·공종에 작성 중인 사진이 없습니다.'+(Object.values(A.sheets).some(x=>x.arch&&!x.purged)?' 이미 저장한 것은 [지난 기록]에서 다시 받을 수 있습니다.':''),5000);return;}
   const sum=C.summary(sh,items),okN=sum.photos-sum.unconfirmed;
-  const others=Object.values(A.sheets).filter(x=>x!==sh&&x.site===sh.site&&x.month===sh.month).map(x=>[x.trade,live(x).length]).filter(x=>x[1]);
+  const others=Object.values(A.sheets).filter(x=>x!==sh&&!x.arch&&x.site===sh.site&&x.month===sh.month).map(x=>[x.trade,live(x).length]).filter(x=>x[1]);
   /* 확인 안 한 첫 사진으로 이동 (규칙 1: 확인은 직원이 사진마다 직접) */
   const go=()=>{d.close();A.tab='photos';render();const p=live(sh).filter(x=>!x.conf).sort((a,b)=>b.no-a.no)[0],c=p&&cards.get(p.pid);if(c)c.el.scrollIntoView({block:'start'});
-    setStatus('사진마다 내용을 보고 [확인]을 누른 뒤 다시 [엑셀 저장]을 누르세요.',6000);};
-  const d=dlg(okN?'엑셀로 저장':'엑셀에 들어갈 사진이 없습니다',[
+    setStatus('사진마다 내용을 보고 [확인]을 누른 뒤 다시 ['+word+' 저장]을 누르세요.',6000);};
+  const d=dlg(okN?word+'로 저장':word+'에 들어갈 사진이 없습니다',[
     h('p',{text:`${sh.site} · ${sh.trade} · ${sh.month}`}),
-    okN?null:h('p',{class:'aierr',role:'alert',text:`사진 ${sum.photos}장 모두 [확인]을 누르지 않았습니다. 확인한 사진만 엑셀에 들어갑니다.`}),
+    okN?null:h('p',{class:'aierr',role:'alert',text:`사진 ${sum.photos}장 모두 [확인]을 누르지 않았습니다. 확인한 사진만 ${word}에 들어갑니다.`}),
     others.length?h('p',{class:'hint',text:`이 파일에는 '${sh.trade}' 공종만 들어갑니다. 다른 공종 사진: ${others.map(x=>`${x[0]} ${x[1]}장`).join(', ')} (공종을 바꿔 따로 저장)`}):null,
     h('ul',{},h('li',{class:sum.unconfirmed?'warn':'',text:`미확인 사진 ${sum.unconfirmed}장`+(sum.unconfirmed?' — 확인 전 사진은 사진대지·체크리스트·조치표에서 빠지고, AI 판별 결과 시트에 "미확인"으로 남습니다.':'')}),
       h('li',{class:sum.unchecked?'warn':'',text:`미점검 항목 ${sum.unchecked}개 / ${sum.items}개`+(sum.unchecked?' — 빈칸으로 저장됩니다.':'')}),
-      h('li',{text:`확인된 사진 ${okN}장 · 지적 ${sum.bad} · 확인 필요 ${sum.chk}`}))],
+      h('li',{text:`확인된 사진 ${okN}장 · 지적 ${sum.bad} · 확인 필요 ${sum.chk}`})),
+    okN&&!pdf?h('p',{class:'hint',text:sum.unconfirmed?'미확인 사진이 있어서 저장한 뒤에도 작성 화면을 비우지 않습니다.':`저장하면 작성 화면이 비워지고 새로 시작합니다. 저장한 사진은 [지난 기록]에 ${KEEP_DAYS}일 동안 남습니다.`}):null],
     [h('button',{value:'cancel',text:'취소'}),sum.unconfirmed?h('button',{type:'button',class:okN?'':'primary',onclick:go},'확인 안 한 사진 보기'):null,
-      h('button',{class:okN?'primary':'',value:'ok',text:!okN?'사진 없이 저장':sum.unconfirmed||sum.unchecked?'그래도 저장':'저장',onclick:async e=>{e.preventDefault();d.close();await build(sh,items);}})]);}
+      h('button',{class:okN?'primary':'',value:'ok',text:!okN?'사진 없이 저장':sum.unconfirmed||sum.unchecked?'그래도 저장':'저장',onclick:async e=>{e.preventDefault();d.close();await build(sh,items,kind);}})]);}
 /* 증빙 예시에 넣을 점검 플랫폼 화면(PC 모양). 지금 화면의 요소를 그대로 복제해 이 기기 안에서 그림으로 만듦 — 확인한 사진만 */
 const dataUrl=u8=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(new Blob([u8],{type:'image/jpeg'}));});
 async function screenShot(sh,img){
   const W=1240,H=826,K=1.5,ps=live(sh).filter(p=>C.confirmed(p)&&img[p.pid]);if(!ps.length)return null;
   const show=ps.filter(p=>p.status==='bad').concat(ps.filter(p=>p.status!=='bad')).slice(0,2);
-  const app=document.querySelector('.app').cloneNode(true),body=app.querySelector('.aibody');if(!body)return null;
+  /* 지난 기록이면 잠깐 그 기록을 연 모습으로 그려 복제 (기다림 없이 바로 되돌림) */
+  const was={cur:{...A.cur},tab:A.tab};if(sh.arch){A.force=sh;Object.assign(A.cur,{site:sh.site,month:sh.month,trade:sh.trade});A.tab='photos';render();}
+  const app=document.querySelector('.app').cloneNode(true),body=app.querySelector('.aibody');
   const live0=app.querySelectorAll('input,select,textarea'),orig=document.querySelectorAll('.app input,.app select,.app textarea');
   const fix=(from,to)=>{if(to.tagName==='SELECT')[...to.options].forEach((o,i)=>o.toggleAttribute('selected',i===from.selectedIndex));
     else if(to.tagName==='TEXTAREA')to.textContent=from.value;else if(to.type==='checkbox')to.toggleAttribute('checked',from.checked);else to.setAttribute('value',from.value);};
   live0.forEach((x,i)=>fix(orig[i],x));
-  body.replaceChildren();
+  if(sh.arch){A.force=null;Object.assign(A.cur,was.cur);A.tab=was.tab;render();}
+  if(!body)return null;body.replaceChildren();
   for(const p of show){const keep=cards.get(p.pid),el=card(sh,p);if(keep)cards.set(p.pid,keep);else cards.delete(p.pid);
     el.querySelectorAll('input,select,textarea').forEach(x=>fix(x,x));
     const im=el.querySelector('.aiimg img'),n=document.createElement('img');n.src=await dataUrl(img[p.pid]);if(im)im.replaceWith(n);body.append(el);}
@@ -421,25 +448,77 @@ async function screenShot(sh,img){
   await pic.decode();await new Promise(r=>setTimeout(r,150));
   const cv=document.createElement('canvas');cv.width=W*K;cv.height=H*K;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(pic,0,0,cv.width,cv.height);
   const bl=await new Promise(r=>cv.toBlob(r,'image/jpeg',.88));return bl?new Uint8Array(await bl.arrayBuffer()):null;}
-async function build(sh,items){
-  try{setStatus('엑셀 만드는 중…');const img={},lost=[];
+async function build(sh,items,kind){
+  const isPdf=kind==='pdf',word=isPdf?'PDF':'엑셀';
+  try{setStatus(word+' 만드는 중…');const img={},lost=[];
     for(const p of live(sh).filter(C.confirmed)){const b=await Sec.readBlob(P.photo(p.pid),'image/jpeg').catch(()=>null);if(b)img[p.pid]=new Uint8Array(await b.arrayBuffer());else lost.push('No.'+p.no);}
     let screen=null;try{screen=await screenShot(sh,img);}catch(e){console.warn('화면 그림 실패',e);}
     const noShot=!screen&&Object.keys(img).length;
     const perf=C.monthly(Object.values(A.sheets).map(x=>({...x,photos:live(x)})),sh.site,sh.trade,sh.month);
-    const bytes=C.evidenceBook({sheet:sh,items,group:A.cfg.items[sh.trade].title,texts:A.cfg.texts,owner:myName(),perf,img,screen});
+    const data={sheet:sh,items,group:A.cfg.items[sh.trade].title,texts:A.cfg.texts,owner:myName(),perf,img,screen};
     const safe=x=>x.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,40);
-    download(`${sh.month.slice(2,4)}년${+sh.month.slice(5,7)}월_${safe(sh.site)}_${sh.trade}_안전보건목표_추진과제_성과측정표.xlsx`,bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    if(lost.length)setStatus(`엑셀을 저장했지만 사진 파일을 읽지 못해 빠진 사진이 있습니다: ${lost.join(', ')}`,10000);
-    else setStatus(`엑셀 파일을 저장했습니다. (사진 ${Object.keys(img).length}장)`+(noShot?' 이 브라우저에서는 플랫폼 화면을 만들지 못해 증빙 예시에 현장 사진을 넣었습니다.':''),noShot?9000:4000);}
-  catch(e){console.error(e);setStatus('엑셀을 만들지 못했습니다: '+e.message,6000);}}
+    const name=`${sh.month.slice(2,4)}년${+sh.month.slice(5,7)}월_${safe(sh.site)}_${sh.trade}_안전보건목표_추진과제_성과측정표`;
+    if(isPdf)download(name+'.pdf',await pdfBytes(C.evidenceSheets(data),name),'application/pdf');
+    else download(name+'.xlsx',C.evidenceBook(data),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    const cnt=Object.keys(img).length;
+    /* 엑셀까지 저장했고 빠진 사진이 없을 때만 작성 화면을 비움 */
+    const reset=!isPdf&&!sh.arch&&cnt>0&&!lost.length&&live(sh).every(p=>C.confirmed(p)&&!A.busy.has(p.pid));
+    if(reset)await archive(sh);
+    if(lost.length)setStatus(`${word} 파일을 저장했지만 사진 파일을 읽지 못해 빠진 사진이 있습니다: ${lost.join(', ')}`,10000);
+    else setStatus(`${word} 파일을 저장했습니다. (사진 ${cnt}장)`+(reset?' 작성 화면을 비웠습니다. 저장한 사진은 [지난 기록]에 있습니다.':'')+(noShot?' 이 브라우저에서는 플랫폼 화면을 만들지 못해 증빙 예시에 현장 사진을 넣었습니다.':''),noShot||reset?9000:4000);}
+  catch(e){console.error(e);setStatus(`${word} 파일을 만들지 못했습니다: `+e.message,6000);}}
+
+/* ---------- PDF: 엑셀과 같은 시트를 A4 그림으로 그림 (이 기기 안에서) ---------- */
+const FONT=n=>`"${n}",${/굴림|Gulim/.test(n)?'Gulim,GulimChe,':''}"맑은 고딕","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",sans-serif`;
+async function pdfBytes(sheets,title){
+  const DPI=200,PX=.75,pages=[];                       // 단위 pt, 엑셀 px × 0.75
+  const cv=document.createElement('canvas'),g=cv.getContext('2d');
+  for(const S of sheets){
+    const cells=[...S.cells.values()];let maxR=0,maxC=0;for(const x of cells){maxR=Math.max(maxR,x.r);maxC=Math.max(maxC,x.c);}
+    const X0=[0],Y0=[0];for(let c=0;c<=Math.max(maxC,S.cols.length-1);c++)X0.push(X0[c]+S.colPx(c)*PX);for(let r=0;r<=maxR;r++)Y0.push(Y0[r]+S.rowPx(r)*PX);
+    const inM=new Map();for(const m of S.merges){const q=m.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/),cn=t=>[...t].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;const b={r1:q[2]-1,c1:cn(q[1]),r2:q[4]-1,c2:cn(q[3])};for(let r=b.r1;r<=b.r2;r++)for(let c=b.c1;c<=b.c2;c++)inM.set(r*1000+c,b);}
+    const [W,H]=S.landscape?[841.89,595.28]:[595.28,841.89],[ml,mr,mt,mb]=S.margins.map(v=>v*72),pw=W-ml-mr,ph=H-mt-mb,tw=X0[maxC+1];
+    let k=Math.min(1,pw/tw);if(S.fit==='page')k=Math.min(k,ph/Y0[maxR+1]);
+    const cut=[];let a=0;for(let r=0;r<=maxR;r++){if(r>a&&(Y0[r+1]-Y0[a])*k>ph+1){cut.push([a,r-1]);a=r;}if(S.breaks.includes(r)&&r<maxR){cut.push([a,r]);a=r+1;}}if(a<=maxR)cut.push([a,maxR]);
+    const pics=[];for(const m of S.images)pics.push({m,b:await createImageBitmap(new Blob([m.data],{type:'image/jpeg'}))});
+    for(let pi=0;pi<cut.length;pi++){const [ra,rb]=cut[pi];
+      cv.width=Math.round(W*DPI/72);cv.height=Math.round(H*DPI/72);g.setTransform(1,0,0,1,0,0);g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);
+      const z=DPI/72;g.setTransform(z*k,0,0,z*k,z*(ml+(pw-tw*k)/2),z*(mt-Y0[ra]*k));
+      const on=cells.filter(x=>x.r>=ra&&x.r<=rb).map(x=>({x,o:C.spec(x.st),m:inM.get(x.r*1000+x.c)||{r1:x.r,c1:x.c,r2:x.r,c2:x.c}}));
+      for(const {x,o} of on)if(o.fill){g.fillStyle='#'+o.fill.slice(2);g.fillRect(X0[x.c],Y0[x.r],X0[x.c+1]-X0[x.c],Y0[x.r+1]-Y0[x.r]);}
+      for(const {m,b} of pics)if(m.y*PX>=Y0[ra]-1&&m.y*PX<Y0[rb+1])g.drawImage(b,m.x*PX,m.y*PX,m.w*PX,m.h*PX);
+      for(const {x,o,m} of on)if(!(x.v===''||x.v==null)&&x.r===m.r1&&x.c===m.c1)cellText(g,x.v,o,X0[m.c1],Y0[m.r1],X0[m.c2+1]-X0[m.c1],Y0[m.r2+1]-Y0[m.r1],m.c2>m.c1||m.r2>m.r1);
+      const ln=(st,x1,y1,x2,y2)=>{if(!st)return;g.strokeStyle=st==='hair'?'#777':'#000';g.lineWidth={hair:.35,thin:.7,medium:1.5,double:.6}[st]||.7;const v=x1===x2;
+        for(const d of st==='double'?[-1,1]:[0]){g.beginPath();g.moveTo(x1+(v?d:0),y1+(v?0:d));g.lineTo(x2+(v?d:0),y2+(v?0:d));g.stroke();}};
+      for(const {x,o,m} of on){const b=o.bd;if(!b)continue;const l=X0[x.c],r=X0[x.c+1],t=Y0[x.r],u=Y0[x.r+1];
+        if(x.c===m.c1)ln(b.l,l,t,l,u);if(x.c===m.c2)ln(b.r,r,t,r,u);if(x.r===m.r1)ln(b.t,l,t,r,t);if(x.r===m.r2)ln(b.b,l,u,r,u);}
+      if(S.footer){g.setTransform(z,0,0,z,0,0);g.fillStyle='#000';g.font='10px '+FONT('맑은 고딕');g.textAlign='center';g.textBaseline='alphabetic';g.fillText(`${pi+1} / ${cut.length}`,W/2,H-(S.margins[5]==null?.3:S.margins[5])*72);}
+      const bl=await new Promise(r=>cv.toBlob(r,'image/jpeg',.9));if(!bl)throw new Error('그림을 만들지 못했습니다.');
+      pages.push({jpg:new Uint8Array(await bl.arrayBuffer()),w:cv.width,h:cv.height,land:S.landscape});}
+    pics.forEach(x=>x.b.close());}
+  cv.width=cv.height=1;return C.pdf(pages,title);}
+/* 칸 하나의 글: 줄바꿈·정렬·균등 분할·밑줄·일부만 굵게. 칸보다 크면 글자를 줄임 */
+function cellText(g,v,o,x,y,w,hh,merged){
+  const f={n:'맑은 고딕',s:10,...(o.f||{})},pad=2+(o.ind||0)*7,iw=w-pad*2,runs=Array.isArray(v)?v:null;
+  const font=(r,q)=>`${r.b?'bold ':''}${(r.s||f.s)*q}px ${FONT(r.n||f.n)}`;let q=1,lines;g.textBaseline='middle';
+  const wrap=t=>{const out=[];for(const para of String(t).split('\n')){let cur='';for(const ch of para){if(cur&&g.measureText(cur+ch).width>iw){const i=cur.lastIndexOf(' ');if(ch!==' '&&i>cur.length*.5){out.push(cur.slice(0,i));cur=cur.slice(i+1)+ch;}else{out.push(cur);cur=ch===' '?'':ch;}}else cur+=ch;}out.push(cur);}return out;};
+  for(;;q*=.94){if(runs){let t=0;for(const r of runs){g.font=font(r,q);t+=g.measureText(r.t).width;}if(t<=iw||q<.5)break;}
+    else{g.font=font(f,q);lines=o.wrap?wrap(v):String(v).split('\n');const wide=(o.wrap||merged)&&lines.some(t=>g.measureText(t).width>iw+1);if((lines.length*f.s*q*1.28<=hh+1&&!wide)||q<.5)break;}}
+  g.save();if(o.wrap||merged){g.beginPath();g.rect(x,y,w,hh);g.clip();}
+  const lh=f.s*q*1.28,n=runs?1:lines.length,top=o.va==='top'?y+2:o.va==='center'?y+(hh-lh*n)/2:y+hh-lh*n-1;g.textAlign='left';
+  if(runs){let cx=x+pad;for(const r of runs){g.font=font(r,q);g.fillStyle=r.c?'#'+r.c.slice(2):'#000';g.fillText(r.t,cx,top+lh/2);cx+=g.measureText(r.t).width;}}
+  else{g.fillStyle=f.c?'#'+f.c.slice(2):'#000';lines.forEach((t,i)=>{const cy=top+lh*(i+.5),tw=g.measureText(t).width;
+    if(o.ha==='distributed'){const cs=[...t].filter(c=>c!==' ');if(cs.length>1){const ws=cs.map(c=>g.measureText(c).width),gap=(iw-ws.reduce((a,b)=>a+b,0))/(cs.length-1);let cx=x+pad;cs.forEach((c,j)=>{g.fillText(c,cx,cy);cx+=ws[j]+gap;});return;}}
+    const cx=o.ha==='center'||o.ha==='distributed'?x+(w-tw)/2:o.ha==='right'?x+w-pad-tw:x+pad;g.fillText(t,cx,cy);
+    if(f.u)g.fillRect(cx,cy+f.s*q*.52,tw,f.s*q*.06);});}
+  g.restore();}
 
 /* ---------- 앱(app.js)과 연결 ---------- */
 return Object.freeze({
-  load,flush,render,exportXlsx,
+  load,flush,render,exportFile,busy:()=>A.busy.size,
   unconfirmed:()=>Object.values(A.sheets).reduce((n,x)=>n+live(x).filter(p=>!p.conf).length,0),
   sheetCount:()=>Object.keys(A.sheets).length,
-  photoIds:()=>Object.values(A.sheets).flatMap(x=>x.photos.map(p=>p.pid)),
+  photoIds:()=>Object.values(A.sheets).filter(x=>!x.purged).flatMap(x=>x.photos.map(p=>p.pid)),
   backup:()=>({cfg:A.cfg,sheets:Object.values(A.sheets)}),
   /* 백업에서 되살리기: 검사한 뒤 쓰고, 백업에 없는 예전 기록만 지움. 반환값 = 남길 사진 id */
   async restore(ai){if(A.undo)A.undo.commit();const cfg=cleanCfg(ai&&ai.cfg);A.cfg=cfg;
