@@ -767,7 +767,14 @@ function gate(kind,note){
         h('li',null,Sec.hasFS?'새로 시작하려면 다른 빈 폴더를 고르고 새 비밀번호를 정하세요.':'휴대폰에서 새로 시작하려면 브라우저 설정에서 이 사이트 데이터를 지워야 합니다. (지우면 되돌릴 수 없어요)')),btns,foot);return;}
 }
 async function afterFolder(){if(Sec.mode()==='fs'&&await Sec.foreignMeta()){gate('foreign');return;}if(!(await Sec.tabReady())){gate('tab');return;}gate(await Sec.hasMeta()?'unlock':'setup');}
-async function enter(){try{await loadAll();}catch(e){setStatus(e.message);}$('gate').hidden=true;refresh();}
+/* 사이트에 새 화면이 올라왔는데 예전 화면이 떠 있으면 알림 (스크립트 주소의 v= 값 비교) */
+let verAt=0,verBar=null;
+async function checkVersion(){if(verBar||Date.now()-verAt<3e5||!Sec.isOpen())return;verAt=Date.now();
+  try{const vs=t=>[...t.matchAll(/<script src="([\w.-]+\?v=[0-9a-f]+)"/g)].map(m=>m[1]).join();const r=await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store',credentials:'omit'});if(!r.ok)return;
+    const now=[...document.querySelectorAll('script[src]')].map(x=>x.getAttribute('src')).join(),next=vs(await r.text());if(!next||next===now)return;
+    verBar=h('div',{class:'undo',role:'status'},h('span',{text:'새 화면이 나왔습니다.'}),h('button',{type:'button',text:'새로고침',onclick:reloadNow}));document.body.append(verBar);}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkVersion();});
+async function enter(){try{await loadAll();}catch(e){setStatus(e.message);}$('gate').hidden=true;refresh();checkVersion();}
 async function boot(){
   if(!Sec||!Sec.supported){gate('unsupported');return;}
   try{const c=await Sec.connect();

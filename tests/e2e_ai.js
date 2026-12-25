@@ -139,7 +139,7 @@ await p.click('.undo button:has-text("되돌리기")');assert.equal(await p.loca
 await p.click('.top button:has-text("엑셀 저장")');const dl=p.locator('.aidlg:has-text("엑셀로 저장")');await dl.waitFor();
 const dtxt=await dl.textContent();assert.ok(dtxt.includes('미확인 사진 1장'),dtxt);assert.ok(/미점검 항목 9개/.test(dtxt),dtxt);
 const [down]=await Promise.all([p.waitForEvent('download'),dl.locator('button:has-text("그래도 저장")').click()]);
-const xf=path.join(WORK,'out.xlsx');await down.saveAs(xf);/* 헤드리스 브라우저는 한글 파일 이름을 'download'로 보고함 (실제 크롬은 한글 이름 유지) */
+const xf=path.join(WORK,'out.xlsx');await down.saveAs(xf);await p.locator('.aidlg:has-text("비우지 않았습니다") button:text-is("닫기")').click();/* 헤드리스 브라우저는 한글 파일 이름을 'download'로 보고함 (실제 크롬은 한글 이름 유지) */
 const chk=execFileSync('python3',['-c',`import openpyxl,sys;wb=openpyxl.load_workbook(sys.argv[1]);print('|'.join(wb.sheetnames));ws=wb['5. AI 판별 결과'];print([c.value for c in ws[5]][8]);print(len(wb['2. 사진대지']._images))`,xf]).toString();
 assert.ok(chk.includes('1. 홍길동|2. 사진대지|3. 예방점검 체크리스트|4. 지적사항 조치표|5. AI 판별 결과'),chk);ok('엑셀 5시트 저장: '+chk.trim().split('\n').join(' / '));
 

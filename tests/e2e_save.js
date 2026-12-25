@@ -10,16 +10,17 @@ const IMG=path.join(__dirname,'sample.jpg');
   const add=async k=>{const [f]=await Promise.all([p.waitForEvent('filechooser'),p.click('.aihead button:has-text("앨범")')]);await f.setFiles(Array(k).fill(IMG));await p.click('.aidlg button:has-text("직접 입력")');await p.waitForSelector('.aidlg',{state:'detached'});};
   const conf=async(i,bad)=>{const k=p.locator('.aicard').nth(i);await k.locator('label.af:has-text("내용") input').first().fill(bad?'용접 구간 방화포 미설치':`소화기 배치 양호 ${i+1}`);await k.locator(bad?'.st-bad':'.st-ok').click();const q=p.locator('.aicard').nth(i);
     if(bad)await q.locator('.aiissue textarea').fill('화기 작업 구간에 방화포가 없음');await q.locator('button:text-is("확인")').click();};
-  const save=async(kind,btn)=>{await p.click(`.top button:has-text("${kind} 저장")`);const d=p.locator('.aidlg');await d.waitFor();const t=await d.textContent();const [dl]=await Promise.all([p.waitForEvent('download'),d.locator(`button:has-text("${btn}")`).click()]);const f=path.join(OUT,'out.'+(kind==='PDF'?'pdf':'xlsx'));await dl.saveAs(f);return{f,t};};
+  const save=async(kind,btn,keep)=>{await p.click(`.top button:has-text("${kind} 저장")`);const d=p.locator('.aidlg');await d.waitFor();const t=await d.textContent();const [dl]=await Promise.all([p.waitForEvent('download'),d.locator(`button:has-text("${btn}")`).click()]);const f=path.join(OUT,'out.'+(kind==='PDF'?'pdf':'xlsx'));await dl.saveAs(f);const q=p.locator('.aidlg:has-text("파일을 저장했습니다")');await q.waitFor();const m=await q.textContent();await p.screenshot({path:path.join(OUT,kind+(m.includes('비우지 않았')?'-left':'')+'.png')});if(keep)return{f,t,m,q};await q.locator('button:text-is("닫기")').click();await q.waitFor({state:'detached'});return{f,t,m};};
   await add(3);await conf(0,true);
-  let r=await save('엑셀','그래도 저장');await p.waitForFunction(()=>/저장했습니다/.test(document.querySelector('#status').textContent));assert.ok(r.t.includes('비우지 않습니다'));assert.equal(await p.locator('.aicard').count(),3);ok('미확인 사진이 있으면 엑셀 저장 뒤에도 비우지 않음');
+  let r=await save('엑셀','그래도 저장');await p.waitForFunction(()=>/저장했습니다/.test(document.querySelector('#status').textContent));assert.ok(r.t.includes('비우지 않습니다'));assert.ok(r.m.includes('사진이 2장'),r.m);assert.equal(await p.locator('.aicard').count(),3);ok('미확인 사진이 있으면 엑셀 저장 뒤에도 비우지 않음');
   await conf(1);await conf(2);await p.waitForSelector('.cklist');
   r=await save('PDF','그래도 저장');const pdf=fs.readFileSync(r.f);assert.equal(pdf.subarray(0,5).toString(),'%PDF-');await p.waitForFunction(()=>/PDF 파일을 저장했습니다/.test(document.querySelector('#status').textContent));
   await p.click('.aitabs button:has-text("사진")');assert.equal(await p.locator('.aicard').count(),3);ok('PDF 저장 (작성 화면은 그대로)');
   r=await save('엑셀','그래도 저장');assert.ok(r.t.includes('[지난 기록]에 30일'));await p.waitForSelector('.empty:has-text("아직 사진이 없습니다")');assert.equal(await p.locator('.aicard').count(),0);await p.screenshot({path:path.join(OUT,'reset.png')});ok('엑셀 저장 뒤 작성 화면이 비워짐');
+  assert.ok(r.m.includes('새로 시작합니다'));
   await add(1);assert.equal(await p.locator('.aicard .no').textContent(),'No.1');ok('같은 달·공종으로 새로 시작 (No.1부터)');
   await p.click('.aitabs button:has-text("지난 기록")');await p.screenshot({path:path.join(OUT,'past.png')});
-  {const [dl]=await Promise.all([p.waitForEvent('download'),p.click('.pastrow button:has-text("PDF")')]);await dl.saveAs(path.join(OUT,'past.pdf'));assert.ok(await p.locator('.pastrow').isVisible());ok('지난 기록에서 다시 받기');}
+  {const [dl]=await Promise.all([p.waitForEvent('download'),p.click('.pastrow button:has-text("PDF")')]);await dl.saveAs(path.join(OUT,'past.pdf'));await p.locator('.aidlg button:text-is("닫기")').click();assert.ok(await p.locator('.pastrow').isVisible());ok('지난 기록에서 다시 받기');}
   await p.click('.pastrow button:has-text("다시 열기")');assert.ok((await p.textContent('#status')).includes('작성 중인 사진이 있습니다'));
   await p.click('.aitabs button:has-text("사진")');await p.locator('.aicard button:has-text("삭제")').click();await p.click('.aitabs button:has-text("지난 기록")');await p.click('.pastrow button:has-text("다시 열기")');await p.waitForSelector('.aicard');assert.equal(await p.locator('.aicard').count(),3);ok('다시 열기: 작성 중이면 막고, 비어 있으면 복구');
   assert.ok(await p.evaluate(()=>getComputedStyle(document.documentElement).overscrollBehaviorY==='none'));
@@ -29,4 +30,9 @@ const IMG=path.join(__dirname,'sample.jpg');
   await p.locator('.aicard').nth(1).locator('button:text-is("확인")').click();await p.waitForSelector('.cklist');await save('엑셀','그래도 저장');await p.waitForSelector('.empty:has-text("아직 사진이 없습니다")');
   const files=()=>p.evaluate(()=>new Promise(res=>{const r=indexedDB.open('site-inspect-sec');r.onsuccess=()=>{const q=r.result.transaction('kv').objectStore('kv').getAllKeys();q.onsuccess=()=>res(q.result.map(String));};}));
   const f0=(await files()).length;await p.clock.install({time:new Date(Date.now()+31*864e5)});await p.reload();await unlock();await p.click('.aitabs button:has-text("지난 기록")');assert.ok((await p.locator('.pastrow').textContent()).includes('사진 지워짐'));assert.equal((await files()).length,f0-3);ok('30일 뒤 사진만 자동으로 지움');
+  /* 확인 안 한 사진이 있어도 직접 비울 수 있음 */
+  await p.click('.aitabs button:has-text("사진")');await add(1);r=await save('엑셀','사진 없이 저장',true);await r.q.locator('button:has-text("그래도 비우기")').click();await r.q.locator('button:has-text("한 번 더")').click();await p.waitForSelector('.empty:has-text("아직 사진이 없습니다")');ok('그래도 비우기');
+  /* 새 버전 알림 */
+  await p.route(u=>u.search.startsWith('?t='),async t=>{const x=await t.fetch();await t.fulfill({response:x,body:(await x.text()).replace(/app\.js\?v=[0-9a-f]+/,'app.js?v=0000000000')});});
+  await p.clock.fastForward(6e5);await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await p.waitForSelector('.undo:has-text("새 화면이 나왔습니다")');ok('예전 화면이 떠 있으면 새로고침 안내');
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=screen.width));assert.deepEqual(errs,[]);await b.close();console.log(n+' checks passed',OUT);})().catch(e=>{console.error(e);process.exit(1);});

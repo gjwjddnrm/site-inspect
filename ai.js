@@ -458,15 +458,29 @@ async function build(sh,items,kind){
     const data={sheet:sh,items,group:A.cfg.items[sh.trade].title,texts:A.cfg.texts,owner:myName(),perf,img,screen};
     const safe=x=>x.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,40);
     const name=`${sh.month.slice(2,4)}년${+sh.month.slice(5,7)}월_${safe(sh.site)}_${sh.trade}_안전보건목표_추진과제_성과측정표`;
-    if(isPdf)download(name+'.pdf',await pdfBytes(C.evidenceSheets(data),name),'application/pdf');
-    else download(name+'.xlsx',C.evidenceBook(data),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    const type=isPdf?'application/pdf':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',fname=name+(isPdf?'.pdf':'.xlsx');
+    const bytes=isPdf?await pdfBytes(C.evidenceSheets(data),name):C.evidenceBook(data);download(fname,bytes,type);
     const cnt=Object.keys(img).length;
     /* 엑셀까지 저장했고 빠진 사진이 없을 때만 작성 화면을 비움 */
-    const reset=!isPdf&&!sh.arch&&cnt>0&&!lost.length&&live(sh).every(p=>C.confirmed(p)&&!A.busy.has(p.pid));
+    const wait=live(sh).filter(p=>!C.confirmed(p)||A.busy.has(p.pid)).length,mine=!isPdf&&!sh.arch,reset=mine&&cnt>0&&!lost.length&&!wait;
     if(reset)await archive(sh);
     if(lost.length)setStatus(`${word} 파일을 저장했지만 사진 파일을 읽지 못해 빠진 사진이 있습니다: ${lost.join(', ')}`,10000);
-    else setStatus(`${word} 파일을 저장했습니다. (사진 ${cnt}장)`+(reset?' 작성 화면을 비웠습니다. 저장한 사진은 [지난 기록]에 있습니다.':'')+(noShot?' 이 브라우저에서는 플랫폼 화면을 만들지 못해 증빙 예시에 현장 사진을 넣었습니다.':''),noShot||reset?9000:4000);}
+    else setStatus(`${word} 파일을 저장했습니다. (사진 ${cnt}장)`+(reset?' 작성 화면을 비웠습니다. 저장한 사진은 [지난 기록]에 있습니다.':'')+(noShot?' 이 브라우저에서는 플랫폼 화면을 만들지 못해 증빙 예시에 현장 사진을 넣었습니다.':''),noShot||reset?9000:4000);
+    savedDlg({sh,word,isPdf,file:new File([bytes],fname,{type}),reset,why:!mine||reset?'':lost.length?`읽지 못해 빠진 사진이 있습니다 (${lost.join(', ')}).`:wait?`[확인]을 누르지 않은 사진이 ${wait}장 있습니다.`:'확인한 사진이 없습니다.'});}
   catch(e){console.error(e);setStatus(`${word} 파일을 만들지 못했습니다: `+e.message,6000);}}
+
+/* 저장 결과: 비웠는지·안 비운 까닭, PC로 보내기 */
+const PHONE=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+function savedDlg({sh,word,isPdf,file,reset,why}){
+  let can=false;try{can=PHONE&&!!navigator.canShare&&navigator.canShare({files:[file]});}catch(e){}
+  const share=can?h('button',{type:'button',class:'primary',onclick:async()=>{try{await navigator.share({files:[file],title:file.name});}catch(e){if(e.name!=='AbortError')setStatus('공유 창을 열지 못했습니다. 다운로드 폴더의 파일을 공유하세요.',5000);}}},'PC로 보내기 (공유)'):null;
+  const left=why?h('p',{class:'aierr',role:'alert',text:`작성 화면을 비우지 않았습니다: ${why}`}):null;
+  const force=why&&!A.busy.size?armed(h('button',{type:'button',class:'danger'},'그래도 비우기'),'그래도 비우기','한 번 더 누르면 비움',async()=>{d.close();await archive(sh);setStatus('작성 화면을 비웠습니다. [지난 기록]에서 다시 열 수 있습니다.',5000);}):null;
+  const d=dlg(`${word} 파일을 저장했습니다`,[
+    reset?h('p',{class:'hint',text:`작성 화면을 비우고 새로 시작합니다. 저장한 사진은 [지난 기록]에 ${KEEP_DAYS}일 동안 남습니다.`}):null,left,
+    PHONE?h('p',{text:can?'PC로 보내려면 [PC로 보내기]를 누르고 Quick Share, 드라이브, 카카오톡(나와의 채팅) 중에서 고르세요.'
+      :`파일은 휴대폰의 [내 파일 → 다운로드]에 있습니다. PC로 보내려면 파일을 길게 눌러 [공유]를 누르고 Quick Share, 드라이브, 카카오톡(나와의 채팅) 중에서 고르세요.`}):h('p',{text:'파일은 이 컴퓨터의 [다운로드] 폴더에 있습니다.'})],
+    [force,share,h('button',{value:'ok',class:share?'':'primary',text:'닫기'})]);}
 
 /* ---------- PDF: 엑셀과 같은 시트를 A4 그림으로 그림 (이 기기 안에서) ---------- */
 const FONT=n=>`"${n}",${/굴림|Gulim/.test(n)?'Gulim,GulimChe,':''}"맑은 고딕","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",sans-serif`;
@@ -516,7 +530,7 @@ function cellText(g,v,o,x,y,w,hh,merged){
 /* ---------- 앱(app.js)과 연결 ---------- */
 return Object.freeze({
   load,flush,render,exportFile,busy:()=>A.busy.size,
-  unconfirmed:()=>Object.values(A.sheets).reduce((n,x)=>n+live(x).filter(p=>!p.conf).length,0),
+  unconfirmed:()=>Object.values(A.sheets).filter(x=>!x.arch).reduce((n,x)=>n+live(x).filter(p=>!p.conf).length,0),
   sheetCount:()=>Object.keys(A.sheets).length,
   photoIds:()=>Object.values(A.sheets).filter(x=>!x.purged).flatMap(x=>x.photos.map(p=>p.pid)),
   backup:()=>({cfg:A.cfg,sheets:Object.values(A.sheets)}),
