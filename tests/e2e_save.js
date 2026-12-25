@@ -4,7 +4,7 @@ const {chromium,devices}=require('playwright');const assert=require('assert'),fs
 const URL=process.env.URL||'http://localhost:8765/',OUT=process.argv[2]||fs.mkdtempSync(path.join(os.tmpdir(),'sisave-'));let n=0;const ok=m=>{n++;console.log('ok',m);};
 const IMG=path.join(__dirname,'sample.jpg');
 (async()=>{const b=await chromium.launch({env:{...process.env,LC_ALL:'C.UTF-8'}});const c=await b.newContext({...devices['Galaxy S9+'],acceptDownloads:true});await c.addInitScript(()=>{Reflect.deleteProperty(window,'showDirectoryPicker');window.__sh=[];window.__fail=[];
-    navigator.canShare=d=>d.files.every(f=>f.type==='application/pdf');navigator.share=async d=>{window.__sh.push(d.files[0].name);const e=window.__fail.shift();if(e==='hang')return new Promise(()=>{});if(e)throw new DOMException('x',e);};});
+    navigator.canShare=()=>true;navigator.share=async d=>{window.__sh.push(d.files[0].name);const e=window.__fail.shift();if(e==='hang')return new Promise(()=>{});if(e)throw new DOMException('x',e);};});
   const p=await c.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error')errs.push(m.text());});
   const unlock=async()=>{await p.fill('#gPw','abcd1234!xy');await p.click('button[type=submit]');await p.waitForSelector('#gate',{state:'hidden',timeout:30000});};
   await p.goto(URL+'#ai');await p.fill('#gSite','을지로3-10지구');await p.fill('#gWho','홍길동');await p.fill('#gPw2','abcd1234!xy');await unlock();await p.waitForSelector('.aihead');assert.equal(await p.inputValue('#aiSite'),'을지로3-10지구');
@@ -36,7 +36,7 @@ const IMG=path.join(__dirname,'sample.jpg');
    await p.click('.aitabs button:has-text("지난 기록")');await p.click('.pastrow button:text-is("미리보기")');await p.waitForSelector('.pvpage');assert.equal(await p.locator('.pvpage').count(),5);await p.click('.pv button:text-is("닫기")');
    await p.click('.pastrow button:has-text("다시 열기")');await p.waitForSelector('.aicard');ok('미리보기에서 바로 저장, 지난 기록 미리보기');}
   r=await save('엑셀','그래도 저장');assert.ok(r.t.includes('[지난 기록]에 30일'));await p.waitForSelector('.empty:has-text("아직 사진이 없습니다")');assert.equal(await p.locator('.aicard').count(),0);await p.screenshot({path:path.join(OUT,'reset.png')});ok('엑셀 저장 뒤 작성 화면이 비워짐');
-  assert.ok(r.m.includes('새로 시작합니다'));
+  assert.ok(r.m.includes('새로 시작합니다'));assert.ok(r.m.includes('[내 파일]')&&!r.m.includes('PC로 보내기'),r.m);ok('엑셀 창에는 안 되는 공유 버튼 대신 보내는 순서');
   await add(1);assert.equal(await p.locator('.aicard .no').textContent(),'No.1');ok('같은 달·공종으로 새로 시작 (No.1부터)');
   await p.click('.aitabs button:has-text("지난 기록")');await p.screenshot({path:path.join(OUT,'past.png')});
   {const [dl]=await Promise.all([p.waitForEvent('download'),p.click('.pastrow button:has-text("PDF")')]);await dl.saveAs(path.join(OUT,'past.pdf'));await p.locator('.aidlg button:text-is("닫기")').click();assert.ok(await p.locator('.pastrow').isVisible());ok('지난 기록에서 다시 받기');}

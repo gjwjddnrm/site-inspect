@@ -496,7 +496,8 @@ async function build(sh,items,kind,pre){
 /* 저장 결과: 비웠는지·안 비운 까닭, PC로 보내기 */
 const PHONE=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 function savedDlg({sh,word,isPdf,file,reset,why}){
-  let can=false;try{can=PHONE&&!!navigator.canShare&&navigator.canShare({files:[file]});}catch(e){}
+  /* 크롬은 .xlsx 공유를 막음(canShare는 된다고 하지만 share에서 NotAllowedError). PDF만 바로 보내기 */
+  let can=false;try{can=isPdf&&PHONE&&!!navigator.canShare&&navigator.canShare({files:[file]});}catch(e){}
   /* 공유 결과는 이 창 안에 보여줌. 실패하면 영문 파일 이름으로 다시 시도 (한글 이름을 못 받는 앱 대비) */
   const say=h('p',{class:'aierr',role:'alert',hidden:true}),tell=t=>{say.textContent=t;say.hidden=!t;};let plain=false;
   const HAND=`휴대폰의 [내 파일 → 다운로드]에서 파일을 길게 눌러 [공유]를 누르세요. 파일은 이미 저장되어 있습니다.`;
@@ -513,7 +514,9 @@ function savedDlg({sh,word,isPdf,file,reset,why}){
   const d=dlg(`${word} 파일을 저장했습니다`,[
     reset?h('p',{class:'hint',text:`작성 화면을 비우고 새로 시작합니다. 저장한 사진은 [지난 기록]에 ${KEEP_DAYS}일 동안 남습니다.`}):null,left,
     PHONE?h('p',{text:can?'PC로 보내려면 [PC로 보내기]를 누르고 Quick Share, 드라이브, 카카오톡(나와의 채팅) 중에서 고르세요.'
-      :`파일은 휴대폰의 [내 파일 → 다운로드]에 있습니다. PC로 보내려면 파일을 길게 눌러 [공유]를 누르고 Quick Share, 드라이브, 카카오톡(나와의 채팅) 중에서 고르세요.`}):h('p',{text:'파일은 이 컴퓨터의 [다운로드] 폴더에 있습니다.'}),say],
+      :`${word} 파일을 PC로 보내려면`}):h('p',{text:'파일은 이 컴퓨터의 [다운로드] 폴더에 있습니다.'}),
+    PHONE&&!can?h('ol',{class:'aisteps'},...['휴대폰의 [내 파일] 앱 → [다운로드]를 엽니다.','맨 위의 방금 저장한 파일을 길게 누릅니다.','[공유] → 카카오톡(나와의 채팅), Quick Share, 드라이브 중에서 고릅니다.'].map(t=>h('li',{text:t}))):null,
+    PHONE&&!isPdf?h('p',{class:'hint',text:'엑셀은 브라우저가 바로 보내기를 막아 두어서 이 방법만 됩니다.'}):null,say],
     [force,share,h('button',{value:'ok',class:share?'':'primary',text:'닫기'})]);}
 
 /* ---------- PDF: 엑셀과 같은 시트를 A4 그림으로 그림 (이 기기 안에서) ---------- */
