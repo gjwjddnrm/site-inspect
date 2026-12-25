@@ -58,6 +58,11 @@ await p.click('.aitabs button:has-text("체크리스트")');
 assert.equal(await p.locator('.ckrow:has-text("컨테이너 소화기 압력 상태") .chip').textContent(),'미점검');
 await p.click('.aitabs button:has-text("사진")');ok('규칙1: 확인 전 AI 초안은 체크리스트에 반영 안 됨');
 
+// 확인한 사진이 없으면 엑셀 저장 전에 크게 알리고 확인할 사진으로 보냄
+await p.click('.top button:has-text("엑셀 저장")');{const x=p.locator('.aidlg:has-text("엑셀에 들어갈 사진이 없습니다")');await x.waitFor();
+assert.ok(await x.locator('.aierr:has-text("사진 2장 모두")').isVisible());await p.screenshot({path:path.join(WORK,'nophoto.png')});
+await x.locator('button:has-text("확인 안 한 사진 보기")').click();await x.waitFor({state:'detached'});assert.ok(await card(2).isVisible());}ok('엑셀: 확인한 사진이 없으면 알리고 확인할 사진으로 이동');
+
 // 규칙 6: 다른 공종 → 자동으로 안 옮기고 버튼만
 assert.ok(await card(1).locator('.aimove button:has-text("전기(으)로 옮기기")').isVisible());
 assert.equal(await p.locator('.aihead .seg button[aria-pressed="true"]').textContent().then(t=>t.trim().slice(0,2)),'기계');ok('규칙6: 다른 공종이면 옮기기 버튼만 보임 (자동 이동 없음)');

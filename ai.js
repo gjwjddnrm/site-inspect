@@ -379,21 +379,29 @@ function settings(){
 async function exportXlsx(){
   await flush();const sh=curSheet(false),items=itemsOf(A.cur.trade);
   if(!sh||!live(sh).length){setStatus('이 현장·월·공종에 사진이 없습니다.',3000);return;}
-  const sum=C.summary(sh,items);
-  const d=dlg('엑셀로 저장',[
+  const sum=C.summary(sh,items),okN=sum.photos-sum.unconfirmed;
+  const others=Object.values(A.sheets).filter(x=>x!==sh&&x.site===sh.site&&x.month===sh.month).map(x=>[x.trade,live(x).length]).filter(x=>x[1]);
+  /* 확인 안 한 첫 사진으로 이동 (규칙 1: 확인은 직원이 사진마다 직접) */
+  const go=()=>{d.close();A.tab='photos';render();const p=live(sh).filter(x=>!x.conf).sort((a,b)=>b.no-a.no)[0],c=p&&cards.get(p.pid);if(c)c.el.scrollIntoView({block:'start'});
+    setStatus('사진마다 내용을 보고 [확인]을 누른 뒤 다시 [엑셀 저장]을 누르세요.',6000);};
+  const d=dlg(okN?'엑셀로 저장':'엑셀에 들어갈 사진이 없습니다',[
     h('p',{text:`${sh.site} · ${sh.trade} · ${sh.month}`}),
+    okN?null:h('p',{class:'aierr',role:'alert',text:`사진 ${sum.photos}장 모두 [확인]을 누르지 않았습니다. 확인한 사진만 엑셀에 들어갑니다.`}),
+    others.length?h('p',{class:'hint',text:`이 파일에는 '${sh.trade}' 공종만 들어갑니다. 다른 공종 사진: ${others.map(x=>`${x[0]} ${x[1]}장`).join(', ')} (공종을 바꿔 따로 저장)`}):null,
     h('ul',{},h('li',{class:sum.unconfirmed?'warn':'',text:`미확인 사진 ${sum.unconfirmed}장`+(sum.unconfirmed?' — 확인 전 사진은 사진대지·체크리스트·조치표에서 빠지고, AI 판별 결과 시트에 "미확인"으로 남습니다.':'')}),
       h('li',{class:sum.unchecked?'warn':'',text:`미점검 항목 ${sum.unchecked}개 / ${sum.items}개`+(sum.unchecked?' — 빈칸으로 저장됩니다.':'')}),
-      h('li',{text:`확인된 사진 ${sum.photos-sum.unconfirmed}장 · 지적 ${sum.bad} · 확인 필요 ${sum.chk}`}))],
-    [h('button',{value:'cancel',text:'취소'}),h('button',{class:'primary',value:'ok',text:sum.unconfirmed||sum.unchecked?'그래도 저장':'저장',onclick:async e=>{e.preventDefault();d.close();await build(sh,items);}})]);}
+      h('li',{text:`확인된 사진 ${okN}장 · 지적 ${sum.bad} · 확인 필요 ${sum.chk}`}))],
+    [h('button',{value:'cancel',text:'취소'}),sum.unconfirmed?h('button',{type:'button',class:okN?'':'primary',onclick:go},'확인 안 한 사진 보기'):null,
+      h('button',{class:okN?'primary':'',value:'ok',text:!okN?'사진 없이 저장':sum.unconfirmed||sum.unchecked?'그래도 저장':'저장',onclick:async e=>{e.preventDefault();d.close();await build(sh,items);}})]);}
 async function build(sh,items){
-  try{setStatus('엑셀 만드는 중…');const img={};
-    for(const p of live(sh).filter(C.confirmed)){const b=await Sec.readBlob(P.photo(p.pid),'image/jpeg').catch(()=>null);if(b)img[p.pid]=new Uint8Array(await b.arrayBuffer());}
+  try{setStatus('엑셀 만드는 중…');const img={},lost=[];
+    for(const p of live(sh).filter(C.confirmed)){const b=await Sec.readBlob(P.photo(p.pid),'image/jpeg').catch(()=>null);if(b)img[p.pid]=new Uint8Array(await b.arrayBuffer());else lost.push('No.'+p.no);}
     const perf=C.monthly(Object.values(A.sheets).map(x=>({...x,photos:live(x)})),sh.site,sh.trade,sh.month);
     const bytes=C.evidenceBook({sheet:sh,items,group:A.cfg.items[sh.trade].title,texts:A.cfg.texts,owner:myName(),perf,img});
     const safe=x=>x.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,40);
     download(`${sh.month.slice(2,4)}년${+sh.month.slice(5,7)}월_${safe(sh.site)}_${sh.trade}_안전보건목표_추진과제_성과측정표.xlsx`,bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    setStatus('엑셀 파일을 저장했습니다.',3000);}
+    if(lost.length)setStatus(`엑셀을 저장했지만 사진 파일을 읽지 못해 빠진 사진이 있습니다: ${lost.join(', ')}`,10000);
+    else setStatus(`엑셀 파일을 저장했습니다. (사진 ${Object.keys(img).length}장)`,4000);}
   catch(e){console.error(e);setStatus('엑셀을 만들지 못했습니다: '+e.message,6000);}}
 
 /* ---------- 앱(app.js)과 연결 ---------- */
