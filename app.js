@@ -208,11 +208,12 @@ const AI=window.SIAiInit({h,icon,sel,armed,setStatus,download,Sec,S,processImage
 try{delete window.SIAiInit;}catch(e){}
 
 /* ======================= 화면 뼈대 ======================= */
+const AI_TITLE='안전보건목표 추진과제 성과측정표';
 const route=()=>{if(location.hash==='#ai')return{page:'ai'};const m=location.hash.match(/^#f-(t[0-9a-z]+)$/i);const t=m&&tplOf(m[1]);return t?{page:'tpl',tpl:t}:{page:'home'};};
 function go(hash){if(location.hash===hash)refresh();else location.hash=hash;}
 function renderMenu(){const nav=$('menu');nav.replaceChildren();const r=route();
   nav.append(h('a',{href:'#home','aria-current':r.page==='home'?'page':null},icon('i-home'),h('span',{class:'t',text:'홈'})));
-  const un=AI.unconfirmed();nav.append(h('a',{href:'#ai','aria-current':r.page==='ai'?'page':null,title:'AI 현장 사진대지'},icon('i-camera'),h('span',{class:'t',text:'AI 현장 사진대지'}),un?h('span',{class:'badge',title:'확인 전 사진',text:un}):null));
+  const un=AI.unconfirmed();nav.append(h('a',{href:'#ai','aria-current':r.page==='ai'?'page':null,title:AI_TITLE},icon('i-camera'),h('span',{class:'t wrap',text:AI_TITLE}),un?h('span',{class:'badge',title:'확인 전 사진',text:un}):null));
   nav.append(h('div',{class:'grp',text:'점검 양식'}));
   for(const t of S.tpls){if(t.hidden)continue;const n=recsOf(t.id).filter(x=>x.status==='draft').length;
     nav.append(h('a',{href:'#f-'+t.id,'aria-current':r.tpl===t?'page':null,title:t.name},h('i',{class:'dotc',style:`background:${t.color}`}),h('span',{class:'t',text:t.name}),n?h('span',{class:'badge',title:'작성 중',text:n}):null));}
@@ -224,7 +225,7 @@ function renderChrome(){const r=route();
   const acts=[];
   if(r.page==='home'){$('topTitle').textContent=S.cfg.site||'건설현장 점검';$('topSub').textContent='양식을 골라 점검을 시작하세요. 사진은 휴대폰 카메라로 바로 찍어 넣을 수 있어요.';$('topIcon').setAttribute('href','#i-home');$('topIc').style.background='';
     acts.push(h('button',{class:'primary',onclick:openAdd},icon('i-plus'),'양식 추가'));}
-  else if(r.page==='ai'){$('topTitle').textContent='AI 현장 사진대지';$('topSub').textContent='사진을 찍으면 AI가 점검 글 초안을 쓰고, 담당자가 확인한 뒤 엑셀 증빙으로 저장합니다.';$('topIcon').setAttribute('href','#i-camera');$('topIc').style.background='#0891b2';
+  else if(r.page==='ai'){$('topTitle').textContent=AI_TITLE;$('topSub').textContent='사진을 찍으면 AI가 점검 글 초안을 쓰고, 담당자가 확인한 뒤 엑셀 증빙으로 저장합니다.';$('topIcon').setAttribute('href','#i-camera');$('topIc').style.background='#0891b2';
     acts.push(h('button',{class:'primary',onclick:()=>AI.exportXlsx()},icon('i-doc'),'엑셀 저장'));}
   else{const t=r.tpl,rec=curRec(t);$('topTitle').textContent=t.name;$('topSub').textContent=[t.code,`점검 ${recsOf(t.id).length}건`,rec?`${rec.date} 기록 ${rec.status==='done'?'(완료)':'(작성 중)'}`:''].filter(Boolean).join(' · ');
     $('topIcon').setAttribute('href','#'+t.icon);$('topIc').style.background=t.color;
