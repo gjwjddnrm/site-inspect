@@ -93,7 +93,7 @@ function pastView(){const box=h('div',{class:'card'});const list=Object.values(A
   for(const x of list){const ps=live(x),open=ps.filter(p=>(p.status==='bad'||p.status==='chk')&&!p.doneAt).length,d=new Date(new Date(x.arch).getTime()+KEEP_DAYS*864e5);
     box.append(h('div',{class:'pastrow'},h('b',{text:`${x.month.replace('-','년 ')}월 · ${x.trade} · 사진 ${ps.length}장`}),
       h('small',{text:`${x.site} · 저장 ${fmt(x.arch)} · ${x.purged?'사진 지워짐':`사진은 ${d.getMonth()+1}/${d.getDate()}에 지워짐`}`+(open?` · 조치 안 된 것 ${open}건`:'')}),
-      x.purged?null:h('div',{class:'flex'},h('button',{type:'button',onclick:()=>build(x,itemsOf(x.trade),'xlsx')},'엑셀'),h('button',{type:'button',onclick:()=>build(x,itemsOf(x.trade),'pdf')},'PDF'),h('button',{type:'button',onclick:()=>reopen(x)},'다시 열기'),h('span',{class:'sp'}),
+      x.purged?null:h('div',{class:'flex'},h('button',{type:'button',onclick:()=>preview(x,itemsOf(x.trade),'xlsx')},'미리보기'),h('button',{type:'button',onclick:()=>build(x,itemsOf(x.trade),'xlsx')},'엑셀'),h('button',{type:'button',onclick:()=>build(x,itemsOf(x.trade),'pdf')},'PDF'),h('button',{type:'button',onclick:()=>reopen(x)},'다시 열기'),h('span',{class:'sp'}),
         armed(h('button',{type:'button',class:'danger'},'사진 지우기'),'사진 지우기','한 번 더 누르면 지움',async()=>{await purge(x);render();setStatus('사진을 지웠습니다.',2500);}))));}
   return box;}
 
@@ -419,7 +419,8 @@ async function exportFile(kind){
       h('li',{text:`확인된 사진 ${okN}장 · 지적 ${sum.bad} · 확인 필요 ${sum.chk}`})),
     okN&&!pdf?h('p',{class:'hint',text:sum.unconfirmed?'미확인 사진이 있어서 저장한 뒤에도 작성 화면을 비우지 않습니다.':`저장하면 작성 화면이 비워지고 새로 시작합니다. 저장한 사진은 [지난 기록]에 ${KEEP_DAYS}일 동안 남습니다.`}):null],
     [h('button',{value:'cancel',text:'취소'}),sum.unconfirmed?h('button',{type:'button',class:okN?'':'primary',onclick:go},'확인 안 한 사진 보기'):null,
-      h('button',{class:okN?'primary':'',value:'ok',text:!okN?'사진 없이 저장':sum.unconfirmed||sum.unchecked?'그래도 저장':'저장',onclick:async e=>{e.preventDefault();d.close();await build(sh,items,kind);}})]);}
+      h('button',{class:'',value:'ok',text:!okN?'사진 없이 저장':sum.unconfirmed||sum.unchecked?'그래도 저장':'저장',onclick:async e=>{e.preventDefault();d.close();await build(sh,items,kind);}}),
+      okN?h('button',{type:'button',class:'primary',onclick:()=>{d.close();preview(sh,items,kind);}},'미리보기'):null]);}
 /* 증빙 예시에 넣을 점검 플랫폼 화면(PC 모양). 지금 화면의 요소를 그대로 복제해 이 기기 안에서 그림으로 만듦 — 확인한 사진만 */
 const dataUrl=u8=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(new Blob([u8],{type:'image/jpeg'}));});
 async function screenShot(sh,img){
@@ -448,9 +449,8 @@ async function screenShot(sh,img){
   await pic.decode();await new Promise(r=>setTimeout(r,150));
   const cv=document.createElement('canvas');cv.width=W*K;cv.height=H*K;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(pic,0,0,cv.width,cv.height);
   const bl=await new Promise(r=>cv.toBlob(r,'image/jpeg',.88));return bl?new Uint8Array(await bl.arrayBuffer()):null;}
-async function build(sh,items,kind){
-  const isPdf=kind==='pdf',word=isPdf?'PDF':'엑셀';
-  try{setStatus(word+' 만드는 중…');const img={},lost=[];
+/* 파일에 들어갈 내용 모으기 (미리보기와 저장이 같은 것을 씀) */
+async function gather(sh,items){const img={},lost=[];
     for(const p of live(sh).filter(C.confirmed)){const b=await Sec.readBlob(P.photo(p.pid),'image/jpeg').catch(()=>null);if(b)img[p.pid]=new Uint8Array(await b.arrayBuffer());else lost.push('No.'+p.no);}
     let screen=null;try{screen=await screenShot(sh,img);}catch(e){console.warn('화면 그림 실패',e);}
     const noShot=!screen&&Object.keys(img).length;
@@ -458,6 +458,30 @@ async function build(sh,items,kind){
     const data={sheet:sh,items,group:A.cfg.items[sh.trade].title,texts:A.cfg.texts,owner:myName(),perf,img,screen};
     const safe=x=>x.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,40);
     const name=`${sh.month.slice(2,4)}년${+sh.month.slice(5,7)}월_${safe(sh.site)}_${sh.trade}_안전보건목표_추진과제_성과측정표`;
+    return{data,name,img,lost,noShot};}
+/* 저장 전 최종 확인: 엑셀과 같은 시트를 쪽마다 그림으로 보여줌. 여기서 저장하면 본 것과 같은 내용으로 저장 */
+async function preview(sh,items,kind){
+  if(A.prev)return;A.prev=true;const urls=[];
+  try{setStatus('미리보기 만드는 중…');const pre=await gather(sh,items),pages=await pagesOf(C.evidenceSheets(pre.data),150);
+    const box=h('div',{class:'pvbox'});let sheet='';
+    pages.forEach((p,i)=>{const u=URL.createObjectURL(new Blob([p.jpg],{type:'image/jpeg'}));urls.push(u);
+      if(p.name!==sheet){sheet=p.name;box.append(h('h4',{text:p.name}));}
+      const f=h('button',{type:'button',class:'pvpage','aria-label':`${p.name} ${i+1}쪽 크게 보기`},h('img',{src:u,alt:`${p.name} ${i+1}쪽`,width:p.w,height:p.h}));
+      /* 누른 곳을 가운데로 크게 / 다시 누르면 원래 크기 */
+      f.onclick=e=>{const r=f.getBoundingClientRect(),x=e.detail?(e.clientX-r.left)/r.width:.5,y=e.detail?(e.clientY-r.top)/r.height:.5,big=f.classList.toggle('big');
+        const n=f.firstChild.getBoundingClientRect(),b=box.getBoundingClientRect();f.scrollLeft=big?n.width*x-f.clientWidth/2:0;box.scrollTop+=n.top+n.height*y-(b.top+b.height/2);};
+      box.append(f);});
+    const n=Object.keys(pre.img).length,wait=live(sh).filter(p=>!C.confirmed(p)).length;
+    const save=k=>async()=>{d.close();await build(sh,items,k,pre);};
+    const x=h('button',{type:'button',class:kind==='xlsx'?'primary':'',onclick:save('xlsx')},'엑셀 저장'),q=h('button',{type:'button',class:kind==='pdf'?'primary':'',onclick:save('pdf')},'PDF 저장');
+    const d=dlg('미리보기',[h('p',{class:wait||pre.lost.length?'aierr':'hint',text:`사진 ${n}장 · ${pages.length}쪽`+(wait?` · 미확인 ${wait}장은 빠짐`:'')+(pre.lost.length?` · 읽지 못한 사진 ${pre.lost.join(', ')}`:'')+' · 쪽을 누르면 크게 보입니다.'}),box],
+      [h('button',{value:'cancel',text:sh.arch?'닫기':'고치러 가기'}),...(kind==='pdf'?[x,q]:[q,x])]);
+    d.classList.add('pv');d.addEventListener('close',()=>urls.forEach(u=>URL.revokeObjectURL(u)));setStatus('',1);}
+  catch(e){console.error(e);urls.forEach(u=>URL.revokeObjectURL(u));setStatus('미리보기를 만들지 못했습니다: '+e.message,6000);}
+  finally{A.prev=false;}}
+async function build(sh,items,kind,pre){
+  const isPdf=kind==='pdf',word=isPdf?'PDF':'엑셀';
+  try{setStatus(word+' 만드는 중…');const {data,name,img,lost,noShot}=pre||await gather(sh,items);
     const type=isPdf?'application/pdf':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',fname=name+(isPdf?'.pdf':'.xlsx');
     const bytes=isPdf?await pdfBytes(C.evidenceSheets(data),name):C.evidenceBook(data);download(fname,bytes,type);
     const cnt=Object.keys(img).length;
@@ -494,8 +518,9 @@ function savedDlg({sh,word,isPdf,file,reset,why}){
 
 /* ---------- PDF: 엑셀과 같은 시트를 A4 그림으로 그림 (이 기기 안에서) ---------- */
 const FONT=n=>`"${n}",${/굴림|Gulim/.test(n)?'Gulim,GulimChe,':''}"맑은 고딕","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",sans-serif`;
-async function pdfBytes(sheets,title){
-  const DPI=200,PX=.75,pages=[];                       // 단위 pt, 엑셀 px × 0.75
+async function pdfBytes(sheets,title){return C.pdf(await pagesOf(sheets,200),title);}
+async function pagesOf(sheets,DPI){
+  const PX=.75,pages=[];                       // 단위 pt, 엑셀 px × 0.75
   const cv=document.createElement('canvas'),g=cv.getContext('2d');
   for(const S of sheets){
     const cells=[...S.cells.values()];let maxR=0,maxC=0;for(const x of cells){maxR=Math.max(maxR,x.r);maxC=Math.max(maxC,x.c);}
@@ -518,9 +543,9 @@ async function pdfBytes(sheets,title){
         if(x.c===m.c1)ln(b.l,l,t,l,u);if(x.c===m.c2)ln(b.r,r,t,r,u);if(x.r===m.r1)ln(b.t,l,t,r,t);if(x.r===m.r2)ln(b.b,l,u,r,u);}
       if(S.footer){g.setTransform(z,0,0,z,0,0);g.fillStyle='#000';g.font='10px '+FONT('맑은 고딕');g.textAlign='center';g.textBaseline='alphabetic';g.fillText(`${pi+1} / ${cut.length}`,W/2,H-(S.margins[5]==null?.3:S.margins[5])*72);}
       const bl=await new Promise(r=>cv.toBlob(r,'image/jpeg',.9));if(!bl)throw new Error('그림을 만들지 못했습니다.');
-      pages.push({jpg:new Uint8Array(await bl.arrayBuffer()),w:cv.width,h:cv.height,land:S.landscape});}
+      pages.push({jpg:new Uint8Array(await bl.arrayBuffer()),w:cv.width,h:cv.height,land:S.landscape,name:S.name});}
     pics.forEach(x=>x.b.close());}
-  cv.width=cv.height=1;return C.pdf(pages,title);}
+  cv.width=cv.height=1;return pages;}
 /* 칸 하나의 글: 줄바꿈·정렬·균등 분할·밑줄·일부만 굵게. 칸보다 크면 글자를 줄임 */
 function cellText(g,v,o,x,y,w,hh,merged){
   const f={n:'맑은 고딕',s:10,...(o.f||{})},pad=2+(o.ind||0)*7,iw=w-pad*2,runs=Array.isArray(v)?v:null;

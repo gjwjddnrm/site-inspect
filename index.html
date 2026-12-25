@@ -302,6 +302,10 @@ details.det div{white-space:pre-wrap;margin-top:4px;line-height:1.5;background:v
 .af.inl{display:flex;gap:6px;align-items:center} .af.inl input{width:auto}
 .undo{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);background:#18223d;color:#fff;border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:center;z-index:50;box-shadow:0 6px 20px rgba(0,0,0,.3);max-width:calc(100vw - 24px)}
 .undo button{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+.aidlg.pv{width:min(900px,calc(100vw - 16px));max-width:none;height:calc(100dvh - 16px);max-height:none} .aidlg.pv form{height:100%;box-sizing:border-box;grid-template-rows:auto auto minmax(0,1fr) auto;align-content:stretch}
+.pvbox{overflow:auto;background:#e4e7ee;border-radius:8px;padding:8px;overscroll-behavior:contain} .pvbox h4{margin:10px 0 6px;font-size:13px}
+.aidlg.pv form{padding:12px;gap:8px} .aidlg.pv .hint{padding:6px 10px;font-size:13px} .aidlg.pv form>.flex{flex-wrap:nowrap} .aidlg.pv form>.flex button{padding-left:8px;padding-right:8px;white-space:nowrap}
+.pvpage{margin:0 0 8px;padding:0;border:0;border-radius:0;background:#fff;display:block;width:100%;overflow:auto;cursor:zoom-in;box-shadow:0 1px 4px rgba(0,0,0,.25)} .pvpage img{display:block;width:100%;height:auto} .pvpage.big{cursor:zoom-out} .pvpage.big img{width:260%;max-width:none}
 .aidlg h3{margin:0} .aidlg p,.aidlg ul{margin:0;font-size:14px;line-height:1.55} .aidlg li.warn{color:var(--warn);font-weight:600}
 .aidlg fieldset{border:1px solid var(--line);border-radius:8px;display:grid;gap:8px;padding:10px} .aidlg legend{font-weight:700;font-size:13px}
 .aidlg details{display:grid;gap:8px} .aidlg summary{cursor:pointer;font-weight:600;font-size:13px}
@@ -533,7 +537,7 @@ form.dlg h3{margin:0;font-size:17px}
 
 <script src="sec.js?v=c8c6675477" integrity="sha384-AMJkXLsjP67frKn+TldcShoQlA9gucJ/qlEbquNp/pJLLCL8kERV6ZVHFlodky4H" crossorigin="anonymous"></script>
 <script src="ai-core.js?v=d3615f725c" integrity="sha384-ZLW6OwOpEJcRDq1CnLLcZkrCuFou1IRKGaJ+tDKSauuKzzmIr9qLyRDSjv0I3rrF" crossorigin="anonymous"></script>
-<script src="ai.js?v=d98d5adde3" integrity="sha384-EMJaC3N5/P48TVeuXQ6ANKAY85Tdqc/1K6Iqh8OXkwr5K10pU92IugyFm5UM2dn3" crossorigin="anonymous"></script>
+<script src="ai.js?v=f3870ab60c" integrity="sha384-xA4o8KvHvQH0zASpmLbH4Gs1UKBVQ2069yoH8WSYSN0yQPDBzp5sObQ1nktNzhmt" crossorigin="anonymous"></script>
 <script src="app.js?v=5019f09bff" integrity="sha384-SzweSmRO4L+Md82AQMHABzULB2advs8d/fUKgixyy0w2CZLV6rji53YNZAps8Not" crossorigin="anonymous"></script>
 </body>
 </html>
