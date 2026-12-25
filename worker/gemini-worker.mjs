@@ -8,7 +8,7 @@
    - AI가 실패해도 자동으로 다시 부르지 않음
    설정 (Workers → 이 Worker → 설정 → 변수 및 비밀)
      ANTHROPIC_API_KEY (비밀) platform.claude.com 에서 만든 키 → Claude 사용 (사용한 만큼 요금)
-     CLAUDE_MODEL    (선택) 기본 claude-sonnet-5-6
+     CLAUDE_MODEL    (선택) 기본 claude-haiku-5-5 (더 정확하게: claude-sonnet-5-6)
      GEMINI_API_KEY  (비밀) aistudio.google.com 에서 만든 키 → ANTHROPIC_API_KEY 가 없을 때 Gemini 사용
      TEAM_CODES      (비밀, 필수) 팀 접속 코드, 쉼표로 여러 개, 각 10자 이상
      GEMINI_MODEL    (선택) 기본 gemini-flash-latest
@@ -113,16 +113,18 @@ const CALT={type:'object',properties:{text:{type:'string'},issue:{type:'string'}
 const CSCHEMA={type:'object',properties:{text:{type:'string'},status:{type:'string',enum:STATUSES},issue:{type:'string'},action:{type:'string'},
   place:{type:'string'},item:{type:'string'},full:{type:'boolean'},trade:{type:'string'},alts:{type:'object',properties:{ok:CALT,bad:CALT,chk:CALT},required:STATUSES,additionalProperties:false}},
   required:['text','status','issue','action','place','item','full','trade','alts'],additionalProperties:false};
-const claudeModel=env=>env.CLAUDE_MODEL||'claude-sonnet-5-6';
+const claudeModel=env=>env.CLAUDE_MODEL||'claude-haiku-5-5';
 export async function analyzeClaude(env,{trade,items,img},fetchFn){
   /* 규칙 7: 자동 재호출 없음(maxRetries 0). Cloudflare 100초 제한 전에 끝냄 */
   const client=new Anthropic({apiKey:env.ANTHROPIC_API_KEY,maxRetries:0,timeout:85000,...(fetchFn?{fetch:fetchFn}:{})});
   const again=' 직접 입력하거나 나중에 \'다시 쓰기\'를 눌러 주세요.';
+  /* Haiku: 거절 때 다른 모델로 넘기는 기능(fallbacks) 없음 · 값이 싸서 조금 더 생각하게 함 */
+  const model=claudeModel(env),haiku=/haiku/.test(model);
   let resp;
   try{resp=await client.beta.messages.create({
-      model:claudeModel(env),max_tokens:16000,
-      betas:['server-side-fallback-2026-07-01'],fallbacks:'default',
-      output_config:{effort:'low',format:{type:'json_schema',schema:CSCHEMA}},
+      model,max_tokens:16000,
+      ...(haiku?{}:{betas:['server-side-fallback-2026-07-01'],fallbacks:'default'}),
+      output_config:{effort:haiku?'medium':'low',format:{type:'json_schema',schema:CSCHEMA}},
       messages:[{role:'user',content:[
         {type:'image',source:{type:'base64',media_type:'image/jpeg',data:img}},
         {type:'text',text:buildPrompt(trade,items)}]}]});}
