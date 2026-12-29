@@ -39,11 +39,14 @@ const modeKey=()=>A.cfg.mode==='server'?'server:'+(A.cfg.provider||'Google Gemin
 function defCfg(){const items={};for(const t of TRADES){const d=C.DEFAULT_ITEMS[t];items[t]={title:d.title,items:d.items.map(x=>({id:x.id,name:x.name,off:false}))};}
   return{mode:ON_PAGES?'server':'app',ai:'Claude',aiName:'',consent:'',consentMode:'',server:'',code:'',name:'',items,texts:JSON.parse(JSON.stringify(C.DEFAULT_TEXTS))};}
 function cleanCfg(o){const d=defCfg();if(!o||typeof o!=='object')return d;
-  const c={mode:o.mode==='server'?'server':'app',ai:AIS[o.ai]?o.ai:'Claude',aiName:s(o.aiName,20),consent:s(o.consent,40),consentMode:s(o.consentMode,60),server:/^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o.server||'')?o.server:'',provider:PROVIDERS[o.provider]?o.provider:'',code:s(o.code,200),name:s(o.name,30),items:{},texts:d.texts};
+  const c={mode:o.mode==='server'?'server':'app',ai:AIS[o.ai]?o.ai:'Claude',aiName:s(o.aiName,20),consent:s(o.consent,40),consentMode:s(o.consentMode,60),server:/^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o.server||'')?o.server:'',provider:PROVIDERS[o.provider]?o.provider:'',code:s(o.code,200),name:s(o.name,30),items:{},texts:defCfg().texts};
   for(const t of TRADES){const g=o.items&&o.items[t];if(!g||!Array.isArray(g.items)){c.items[t]=d.items[t];continue;}
     c.items[t]={title:s(g.title,60)||d.items[t].title,items:g.items.filter(x=>x&&IID.test(x.id||'')).slice(0,80).map(x=>({id:x.id,name:s(x.name,80),off:!!x.off}))};}
   const T=o.texts&&typeof o.texts==='object'?o.texts:{};
   for(const k of ['site','policy','goal','task','detail','target','owner','basis','goalNo','taskNo','detailNo'])if(typeof T[k]==='string')c.texts[k]=T[k].slice(0,300);
+  /* 예전 기본 문구를 그대로 쓰던 기기는 새 회사 양식 문구로 (직접 고친 글은 그대로 둠) */
+  const OLD={site:'을지로3-10 오피스',goal:'스마트한 안전문화 정착',basis:'-  AI 활용한 현장 화재 관련 지적사항 판별 및 교육\n전파 (1회/월)'};
+  for(const k in OLD)if(c.texts[k]===OLD[k])c.texts[k]=d.texts[k];
   if(c.texts.basis==='월 1회 이상 현장 사진을 AI로 판별하고, 지적사항을 조치한 뒤 결과를 교육함')c.texts.basis=d.texts.basis;   // 예전 기본 문구 → 회사 양식 문구
   if(T.dept&&typeof T.dept==='object')for(const t of TRADES)if(typeof T.dept[t]==='string')c.texts.dept[t]=T.dept[t].slice(0,40);
   if(Array.isArray(T.roles))c.texts.roles=[0,1,2,3].map(i=>s(T.roles[i],12)||d.texts.roles[i]);
@@ -71,7 +74,7 @@ function saveSheet(sh,now){sh.updated=nowIso();clearTimeout(A.timers.get(sh.id))
   if(now)return go();A.timers.set(sh.id,setTimeout(go,500));}
 async function flush(){for(const id of [...A.timers.keys()]){const sh=A.sheets[id];if(sh)await saveSheet(sh,true);}}
 function sheetFor(site,month,trade,create){
-  let sh=Object.values(A.sheets).find(x=>!x.arch&&x.site===site&&x.month===month&&x.trade===trade);
+  let sh=Object.values(A.sheets).find(x=>!x.arch&&C.sameSite(x.site,site)&&x.month===month&&x.trade===trade);
   if(!sh&&create){sh={id:TODAY.replace(/-/g,'')+'-'+rid(),site,month,trade,seq:0,photos:[],ck:{},created:nowIso(),updated:nowIso(),arch:'',purged:false};A.sheets[sh.id]=sh;}
   return sh||null;}
 const curSheet=create=>A.force&&!create?A.force:sheetFor(A.cur.site,A.cur.month,A.cur.trade,create);
@@ -406,7 +409,7 @@ async function exportFile(kind){
   await flush();const sh=curSheet(false),items=itemsOf(A.cur.trade);
   if(!sh||!live(sh).length){setStatus('이 현장·월·공종에 작성 중인 사진이 없습니다.'+(Object.values(A.sheets).some(x=>x.arch&&!x.purged)?' 이미 저장한 것은 [지난 기록]에서 다시 받을 수 있습니다.':''),5000);return;}
   const sum=C.summary(sh,items),okN=sum.photos-sum.unconfirmed;
-  const others=Object.values(A.sheets).filter(x=>x!==sh&&!x.arch&&x.site===sh.site&&x.month===sh.month).map(x=>[x.trade,live(x).length]).filter(x=>x[1]);
+  const others=Object.values(A.sheets).filter(x=>x!==sh&&!x.arch&&C.sameSite(x.site,sh.site)&&x.month===sh.month).map(x=>[x.trade,live(x).length]).filter(x=>x[1]);
   /* 확인 안 한 첫 사진으로 이동 (규칙 1: 확인은 직원이 사진마다 직접) */
   const go=()=>{d.close();A.tab='photos';render();const p=live(sh).filter(x=>!x.conf).sort((a,b)=>b.no-a.no)[0],c=p&&cards.get(p.pid);if(c)c.el.scrollIntoView({block:'start'});
     setStatus('사진마다 내용을 보고 [확인]을 누른 뒤 다시 ['+word+' 저장]을 누르세요.',6000);};

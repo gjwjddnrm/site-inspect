@@ -17,9 +17,11 @@ const DEFAULT_ITEMS={
   토목:mk('c','토목 안전 점검',['흙막이 가시설 변형·누수 상태','굴착면 기울기 및 붕괴 위험','굴착 단부 안전난간 설치 상태','복공판 설치 상태','배수 및 양수 상태','건설기계 작업반경 통제 상태','신호수·유도자 배치 상태','토사 및 자재 상부 적치 상태','지하매설물 표지 및 보호 상태','계측기 설치 및 보호 상태']),
   안전:mk('s','안전 점검',['개인보호구 착용 상태','안전대 부착설비 및 체결 상태','안전난간·개구부 덮개 상태','안전통로 및 피난통로 확보 상태','안전표지 및 비상대피안내도 상태','비계·사다리 등 가설구조물 상태','임시소방시설 설치 상태','건설기계 작업구역 통제 상태','위험물·가스용기 보관 상태','현장 정리정돈 상태'])
 };
-const DEFAULT_TEXTS={site:'을지로3-10 오피스',policy:'작업은 S.M.A.R.T 안전은 Perfect',goal:'스마트한 안전문화 정착',task:'AI 활용한 화재예방 교육',
+/* 현장명은 띄어쓰기가 달라도 같은 현장으로 봄 */
+const sameSite=(a,b)=>String(a||'').replace(/\s+/g,'')===String(b||'').replace(/\s+/g,'');
+const DEFAULT_TEXTS={site:'을지로 3-10 오피스',policy:'작업은 S.M.A.R.T 안전은 Perfect',goal:'스마트 안전문화 내재화',task:'AI 활용한 화재예방 교육',
   detail:'AI 활용한 현장 화재 관련 지적사항 판별 및 교육 (1회/월)',target:'1회/월',owner:'',
-  basis:'-  AI 활용한 현장 화재 관련 지적사항 판별 및 교육\n전파 (1회/월)',goalNo:'1',taskNo:'4',detailNo:'1',
+  basis:'-  AI 활용한 현장 화재 관련 지적사항 판별 및\n교육 전파 (1회/월)',goalNo:'1',taskNo:'4',detailNo:'1',
   dept:{기계:'설비팀',전기:'전기팀',건축:'공무팀',토목:'토목팀',안전:'안전팀'},
   roles:['담당직무','안전책임자','공사책임자','현장소장']};
 
@@ -69,14 +71,15 @@ function summary(sheet,items){
 
 /* 월별 실적: 그 달 사진대지에 확인된 사진이 1장 이상이면 1/1, 없으면 0/1. 첫 기록 전·이후 달은 '-' */
 function monthly(sheets,site,trade,ym){
-  const Y=+ym.slice(0,4),M=+ym.slice(5,7);const mine=(sheets||[]).filter(x=>x.site===site&&x.trade===trade);
+  const Y=+ym.slice(0,4),M=+ym.slice(5,7);const mine=(sheets||[]).filter(x=>sameSite(x.site,site)&&x.trade===trade);
   const first=mine.map(x=>x.month).sort()[0]||ym;
   const marks=[];for(let m=1;m<=12;m++){const k=`${Y}-${String(m).padStart(2,'0')}`;
-    if(m>M||k<first){marks.push('-');continue;}
+    if(m>M||k<first){marks.push('');continue;}
     marks.push(mine.some(x=>x.month===k&&(x.photos||[]).some(confirmed))?'1/1':'0/1');}
-  const pct=a=>{const n=a.filter(x=>x!=='-');return n.length?Math.round(100*n.filter(x=>x==='1/1').length/n.length)+'%':'-';};
-  const done=marks.filter(x=>x==='1/1').length,tot=marks.filter(x=>x!=='-').length;
-  return{marks,rate:marks.map(x=>x==='-'?'-':x==='1/1'?'100%':'0%'),total:tot?`${done}/${tot}`:'-',year:pct(marks),h1:pct(marks.slice(0,6)),h2:pct(marks.slice(6))};}
+  /* 회사 양식: 반기 실적 = 실적 있는 달 수 / 6 누계 (1월만 했으면 1/6 = 17%) */
+  const pct=a=>a.some(Boolean)?Math.round(100*a.filter(x=>x==='1/1').length/a.length)+'%':'';
+  const done=marks.filter(x=>x==='1/1').length,tot=marks.filter(Boolean).length;
+  return{marks,rate:marks.map(x=>!x?'':x==='1/1'?'100%':'0%'),total:tot?`${done}/${tot}`:'-',year:pct(marks),h1:pct(marks.slice(0,6)),h2:pct(marks.slice(6))};}
 
 /* ---------- 프롬프트 (server/ai_server.py 의 PROMPT와 같은 글 — 테스트로 확인) ---------- */
 const PROMPT_LINES=[
@@ -266,7 +269,7 @@ function xlsx(sheets){
 
 /* ---------- 증빙 엑셀 (공종·월별 1개) ----------
    d = {sheet, items(그 공종 점검항목), group(점검 제목), texts, perf(monthly 결과), img: id→Uint8Array, screen(플랫폼 화면 JPEG), now} */
-const ymLabel=ym=>`'${ym.slice(2,4)}년 ${+ym.slice(5,7)}월`;
+const ymLabel=ym=>`'${ym.slice(2,4)}년 ${ym.slice(5,7)}월`;
 const fmtAt=x=>{if(!x)return'';const d=new Date(x);if(isNaN(d))return String(x).slice(0,16);const p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;};
 function evidenceSheets(d){
   const sh=d.sheet,T=d.texts,tr=sh.trade,ps=(sh.photos||[]).filter(live).sort((a,b)=>a.no-b.no),ok=ps.filter(confirmed);
@@ -293,7 +296,7 @@ function evidenceSheets(d){
     const lab=(fill,o)=>({f:G(12,{b:1}),fill:fill||GRAY,bd:HR,ha:'distributed',va:'center',ind:1,wrap:1,...(o||{})});
     const val=(fill,o)=>({f:G(12),fill:fill||WHITE,bd:HR,ha:'left',va:'center',ind:1,...(o||{})});
     const row=(r,l,v,fill1,fill2)=>{S.box(r,1,r,4,l,lab(fill1));S.box(r,5,r,12,v,val(fill2));};
-    row(7,'현장명',sh.site);row(8,'현장안전보건방침',T.policy);row(9,`안전보건목표 ${T.goalNo||''}`.trim(),T.goal);
+    row(7,'현장명',sameSite(sh.site,T.site)?T.site:sh.site);row(8,'현장안전보건방침',T.policy);row(9,`안전보건목표 ${T.goalNo||''}`.trim(),T.goal);
     row(10,`추진과제 ${T.taskNo||''}`.trim(),T.task,GRAY,GRAY);row(11,`세부항목 ${T.detailNo||''}`.trim(),T.detail,GREEN,GREEN);
     S.frame(7,1,11,12,'thin');S.frame(10,1,10,12,'medium','tb');S.frame(10,1,11,1,'medium','l');
     const cl=(o)=>({f:G(12,{b:1}),fill:GRAY,bd:HR,ha:'center',va:'center',...(o||{})}),cv=(o)=>({f:G(12),bd:HR,ha:'center',va:'center',...(o||{})});
@@ -398,6 +401,6 @@ function pdf(pages,title){
   put(`trailer\n<</Size ${N}/Root 1 0 R/Info 3 0 R>>\nstartxref\n${x}\n%%EOF\n`);
   const out=new Uint8Array(n);let o=0;for(const b of parts){out.set(b,o);o+=b.length;}return out;}
 
-const api={buildPrompt,batchPrompt,parsePasted,alignResults,TRADES,ST,RES,DEFAULT_ITEMS,DEFAULT_TEXTS,cleanAi,confirmed,live,itemResult,sheetItems,checklist,summary,monthly,exifDate,jpegSize,crc32,zip,xlsx,Sheet,evidenceBook,evidenceSheets,pdf,spec,X};
+const api={buildPrompt,batchPrompt,parsePasted,alignResults,sameSite,TRADES,ST,RES,DEFAULT_ITEMS,DEFAULT_TEXTS,cleanAi,confirmed,live,itemResult,sheetItems,checklist,summary,monthly,exifDate,jpegSize,crc32,zip,xlsx,Sheet,evidenceBook,evidenceSheets,pdf,spec,X};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SIAiCore=Object.freeze(api);
 })(typeof self!=='undefined'?self:this);

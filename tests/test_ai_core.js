@@ -28,10 +28,12 @@ t('요약: 미확인 사진 수·미점검 항목 수',()=>{const items=[{id:'m0
   const s=C.summary({photos:[P({}),P({conf:null})],ck:{}},items);assert.equal(s.unconfirmed,1);assert.equal(s.unchecked,1);});
 
 /* 월별 실적 */
-t('월별 실적: 첫 기록 전·다음 달 이후는 -, 확인 사진 있으면 1/1',()=>{
+t('월별 실적: 첫 기록 전·다음 달 이후는 빈칸, 반기는 6개월 기준, 확인 사진 있으면 1/1',()=>{
   const sh=(m,ps)=>({site:'A',trade:'기계',month:m,photos:ps});
   const r=C.monthly([sh('2026-10',[P({})]),sh('2026-11',[P({conf:null})]),sh('2026-12',[P({})])],'A','기계','2026-12');
-  assert.deepEqual(r.marks,['-','-','-','-','-','-','-','-','-','1/1','0/1','1/1']);assert.equal(r.total,'2/3');assert.equal(r.h2,'67%');assert.equal(r.h1,'-');});
+  assert.deepEqual(r.marks,['','','','','','','','','','1/1','0/1','1/1']);assert.equal(r.total,'2/3');assert.equal(r.h2,'33%');assert.equal(r.h1,'');
+  const j=C.monthly([sh('2027-01',[P({})])],'A','기계','2027-01');assert.equal(j.h1,'17%');assert.equal(j.h2,'');assert.equal(j.rate[0],'100%');
+  assert.ok(C.sameSite('을지로3-10 오피스','을지로 3-10 오피스')&&!C.sameSite('A','B'));});
 
 /* Claude 앱 붙여넣기 */
 t('붙여넣기: 코드 블록·설명 글이 섞여도 JSON만 읽음',()=>{assert.deepEqual(C.parsePasted('결과입니다\n```json\n[{"photo":1,"text":"a"}]\n```\n끝'),[{photo:1,text:'a'}]);});

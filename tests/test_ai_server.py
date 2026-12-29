@@ -166,7 +166,8 @@ class Excel(unittest.TestCase):
         self.assertEqual([ws.page_setup.orientation for ws in wb.worksheets], ["portrait", "portrait", "portrait", "landscape", "landscape"])
         s1 = wb["1. 실적"]                                          # 회사 양식(성과측정표) 칸 위치
         self.assertEqual(s1["A1"].value, "'26년 12월 안전보건목표\n추진과제 증빙")
-        self.assertEqual((s1["B8"].value, s1["F8"].value), ("현장명", "을지로3-10 오피스"))
+        self.assertEqual((s1["B8"].value, s1["F8"].value), ("현장명", "을지로 3-10 오피스"))
+        self.assertEqual((s1["F10"].value, s1["D23"].value), ("스마트 안전문화 내재화", "-  AI 활용한 현장 화재 관련 지적사항 판별 및\n교육 전파 (1회/월)"))
         self.assertEqual(s1["B11"].value, "추진과제 4")
         self.assertEqual([s1.cell(15, c).value for c in (2, 13)], ["1월", "12월"])
         self.assertEqual(s1["M16"].value, "1/1")
